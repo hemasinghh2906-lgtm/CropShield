@@ -36,7 +36,7 @@ function SideNav({ role, onNavigate }) {
         </nav>
       </div>
       <div className="border-t border-white/10 p-4">
-        <div className="mb-3 flex items-center gap-3" data-testid="sidebar-profile">
+        <div className="mb-3 flex cursor-pointer items-center gap-3 rounded-xl p-1 hover:bg-white/5" data-testid="sidebar-profile" onClick={() => { nav("/profile"); onNavigate?.(); }} title="My profile">
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#4E8D68] font-display font-semibold">{user?.name?.[0]}</div>
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold">{user?.name}</div>

@@ -81,8 +81,8 @@ export default function Login() {
     if (otpMode ? otp.length !== 6 : pw.length < 1) return setErr(otpMode ? "Enter the 6-digit OTP." : "Please enter your password.");
     setBusy(true);
     try {
-      await login({ portal, ...(emailMode ? { identifier: form.identifier } : form), password: otpMode ? null : pw, otp: otpMode ? otp : null });
-      nav(c.home);
+      const u = await login({ portal, ...(emailMode ? { identifier: form.identifier } : form), password: otpMode ? null : pw, otp: otpMode ? otp : null });
+      nav(["insurance", "bank", "government"].includes(u.role) && !u.institution_id ? "/profile" : c.home);
     } catch (ex) { setErr(errMsg(ex)); }
     setBusy(false);
   };

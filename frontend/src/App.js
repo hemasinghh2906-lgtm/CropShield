@@ -7,6 +7,7 @@ import Login from "@/pages/Login";
 import Register from "@/pages/Register";
 import PilotFarmers from "@/pages/PilotFarmers";
 import AdminPage from "@/pages/AdminPage";
+import ProfilePage from "@/pages/ProfilePage";
 import Shell from "@/components/Shell";
 import NotifyCenter from "@/components/NotifyCenter";
 import { PageHeader } from "@/components/kit";
@@ -26,6 +27,7 @@ function Guard({ role }) {
   const { user } = useAuth();
   if (!user) return <Navigate to={`/login/${role}`} replace />;
   if (user.role !== role) return <Navigate to="/" replace />;
+  if (role !== "farmer" && !user.institution_id) return <Navigate to="/profile" replace />;
   return <Shell role={role} />;
 }
 
@@ -34,6 +36,11 @@ function AdminGuard() {
   if (!user) return <Navigate to="/login/admin" replace />;
   if (user.role !== "super_admin") return <Navigate to="/" replace />;
   return <AdminPage />;
+}
+
+function ProfileGuard() {
+  const { user } = useAuth();
+  return user ? <ProfilePage /> : <Navigate to="/" replace />;
 }
 
 const Notif = ({ role, alertsUrl }) => (
@@ -50,6 +57,7 @@ export default function App() {
             <Route path="/login/:portal" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/admin" element={<AdminGuard />} />
+            <Route path="/profile" element={<ProfileGuard />} />
             <Route path="/insurance" element={<Guard role="insurance" />}>
               <Route index element={<InsOverview />} />
               <Route path="farmers" element={<InsFarmers />} />

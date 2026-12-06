@@ -20,6 +20,7 @@ import routes_register
 import routes_gee
 import routes_pilot
 import routes_helpline
+import routes_profile
 
 app = FastAPI(title="CropShield API", description="Agricultural insurance, lending and satellite monitoring platform", version="1.0",
               docs_url="/api/docs", redoc_url="/api/redoc", openapi_url="/api/openapi.json")
@@ -69,7 +70,7 @@ async def _find_login_user(portal, institution_code=None, employee_id=None, iden
 
 
 def _public_user(u, inst=None):
-    out = {k: u.get(k) for k in ("id", "name", "role", "employee_id", "designation", "farmer_id", "institution_id")}
+    out = {k: u.get(k) for k in ("id", "name", "role", "employee_id", "designation", "farmer_id", "institution_id", "user_code", "membership_status", "status")}
     out["institution"] = {"code": inst["code"], "name": inst["name"]} if inst else None
     return out
 
@@ -102,6 +103,7 @@ async def login(body: LoginIn, request: Request):
     if user.get("status") == "rejected":
         raise HTTPException(403, "Your account request was not approved. Please contact the administrator.")
     await db.login_attempts.update_one({"identifier": ident}, {"$set": {"count": 0}})
+    await db.users.update_one({"id": user["id"]}, {"$set": {"last_login": now_iso()}})
     inst = await db.institutions.find_one({"id": user.get("institution_id")}, NOPID) if user.get("institution_id") else None
     return {"token": create_token(user), "user": _public_user(user, inst)}
 
@@ -245,6 +247,7 @@ async def startup():
         await db[coll].create_index(field)
     await db.users.create_index("email", unique=True, partialFilterExpression={"email": {"$type": "string"}})
     await routes_register.ensure_admin()
+    await routes_register.migrate_pending()
     await routes_pilot.ensure_data_class()
     if await seed():
         logger.info("Seeded CropShield demonstration dataset")
@@ -261,5 +264,6 @@ app.include_router(routes_register.router)
 app.include_router(routes_gee.router)
 app.include_router(routes_pilot.router)
 app.include_router(routes_helpline.router)
+app.include_router(routes_profile.router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
                    allow_methods=["*"], allow_headers=["*"])

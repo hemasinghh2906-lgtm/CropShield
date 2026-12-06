@@ -65,6 +65,8 @@ def require(*roles):
     async def dep(user: dict = Depends(get_user)):
         if user["role"] not in roles:
             raise HTTPException(403, "Your portal is not permitted to access this resource")
+        if user["role"] in ("insurance", "bank", "government") and not user.get("institution_id"):
+            raise HTTPException(403, "Institution membership has not been verified yet. Open your profile for status.")
         return user
     return dep
 

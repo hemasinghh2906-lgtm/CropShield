@@ -9,10 +9,10 @@ import { HelplineDialog } from "@/components/HelplineSave";
 
 const TYPES = [
   ["farmer", "Farmer", "Instant access"],
-  ["insurance", "Insurance Company", "Needs admin approval"],
-  ["bank", "Bank", "Needs admin approval"],
-  ["government", "Government Officer", "Needs admin approval"],
-  ["field_officer", "Field Officer", "Needs admin approval"],
+  ["insurance", "Insurance Company", "Institution verified by admin"],
+  ["bank", "Bank", "Institution verified by admin"],
+  ["government", "Government Officer", "Institution verified by admin"],
+  ["field_officer", "Field Officer", "Institution verified by admin"],
 ];
 const HOME = { farmer: "farmer", insurance: "insurance", bank: "bank", government: "government", field_officer: "insurance" };
 
@@ -31,7 +31,7 @@ export default function Register() {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const pre = sp.get("portal");
-  const [f, setF] = useState({ full_name: "", email: "", mobile: "", password: "", confirm_password: "", account_type: TYPES.some((t) => t[0] === pre) ? pre : "farmer" });
+  const [f, setF] = useState({ full_name: "", email: "", mobile: "", password: "", confirm_password: "", account_type: TYPES.some((t) => t[0] === pre) ? pre : "farmer", organization: "" });
   const [show, setShow] = useState({ password: false, confirm_password: false });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,7 +43,7 @@ export default function Register() {
   const submit = async (e) => {
     e.preventDefault();
     setErr("");
-    if (Object.values(f).some((v) => !v.trim())) return setErr("Please fill in all fields.");
+    if (Object.entries(f).some(([k, v]) => (k !== "organization" || f.account_type !== "farmer") && !v.trim())) return setErr("Please fill in all fields.");
     if (f.password !== f.confirm_password) return setErr("Passwords do not match.");
     setBusy(true);
     try {
@@ -66,8 +66,14 @@ export default function Register() {
           {done ? (
             <div className="space-y-4 py-6 text-center" data-testid="register-success">
               <CheckCircle2 className="mx-auto h-12 w-12 text-[#2E7D32]" />
-              <h1 className="font-display text-2xl font-semibold text-[#18241D]">{done.status === "active" ? "Account created" : "Request submitted"}</h1>
+              <h1 className="font-display text-2xl font-semibold text-[#18241D]">Account created</h1>
               <p className="text-sm text-[#5C6B62]" data-testid="register-success-message">{done.message}</p>
+              <dl className="mx-auto max-w-sm space-y-1 rounded-xl bg-[#F4F6F5] p-4 text-left text-sm" data-testid="register-generated-ids">
+                <div className="flex justify-between gap-3"><dt className="text-[#5C6B62]">User ID</dt><dd className="font-mono-data font-semibold" data-testid="generated-user-id">{done.user_code}</dd></div>
+                {done.farmer_id && <div className="flex justify-between gap-3"><dt className="text-[#5C6B62]">Farmer ID</dt><dd className="font-mono-data font-semibold" data-testid="generated-farmer-id">{done.farmer_id}</dd></div>}
+                {done.employee_id && <div className="flex justify-between gap-3"><dt className="text-[#5C6B62]">Employee ID</dt><dd className="font-mono-data font-semibold" data-testid="generated-employee-id">{done.employee_id}</dd></div>}
+                {done.institution && <div className="flex justify-between gap-3"><dt className="text-[#5C6B62]">Institution ID</dt><dd className="text-right font-mono-data font-semibold" data-testid="generated-institution-id">{done.institution.code}<span className="block font-sans text-xs font-normal text-[#5C6B62]">{done.institution.name} · {done.institution.verified ? "verified" : "awaiting verification"}</span></dd></div>}
+              </dl>
               <Link to={`/login/${portal}`} data-testid="register-success-login-link" className="inline-block rounded-xl bg-[#133E2B] px-6 py-3 text-sm font-semibold text-white hover:brightness-110">Go to Login</Link>
             </div>
           ) : (
@@ -86,6 +92,7 @@ export default function Register() {
                   ))}
                 </div>
               </Field>
+              {f.account_type !== "farmer" && <Field label="Institution / Organisation name"><input data-testid="register-organization-input" className={inputCls} value={f.organization} onChange={set("organization")} placeholder="e.g. your company, bank or department" /></Field>}
               <Field label="Full Name"><input data-testid="register-name-input" className={inputCls} value={f.full_name} onChange={set("full_name")} autoComplete="name" /></Field>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Email Address"><input data-testid="register-email-input" type="email" className={inputCls} value={f.email} onChange={set("email")} autoComplete="email" /></Field>
