@@ -1,0 +1,46 @@
+{
+  "summary": "Tested CropShield pilot onboarding end to end with ONE labelled workflow-test record ('Workflow Test Record', data_source 'AUTOMATED WORKFLOW TEST - not a real farmer'). It was created once by API (pytest) and once by UI, and deleted both times. Backend: 13/13 pytest tests passed. They cover: validation (400 for missing consent, contact consent, survey doc, crop confirmation, bad consent method; 409 duplicate), boundary save (~0.94 ha, PLT-FARM-xxxxxx, rejection rules), genuine GEE observation (provenance genuine, image_id COPERNICUS/S2_SR_HARMONIZED/..., NDVI 0.18, Good quality), gee-history (60 S2 + 28 S1 rows with vv_db/vh_db and dataset ids), RBAC (other insurer, bank and farmer get 403; gov sees all; mobile only for ins/gov), land verification (gov only; Verified needs evidence), farmer self-register linking by mobile (pilot/me, farmer/farms data_class pilot, own gee 200, other farm 403), CSV per-row consent error, GeoJSON import, demo/pilot search filter, farmer-list excludes pilot, delete cascade and audit logs. Frontend: insurance Pilot Farmers register, boundary, table, farm card with map, REAL PILOT workspace (GEE stats and images, history S2/S1 tables) all work. The gov /gov/pilot land-verification form works with and without evidence. The /insurance/satellite DEMO DATA / REAL PILOT tags and the filter work (34 -> 1 pilot / 33 demo). UI delete works. Found and fixed a pre-existing 500 on GET /api/gov/overview and /api/gov/alerts. Cause: self-registered FRM-REG farmers have no village_id or taluka.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/gov/overview, GET /api/gov/alerts", "issue": "500 KeyError 'village_id' and then 'taluka' in routes_gov.py overview(). Self-registered farmers (FRM-REG-*, created by /api/auth/register) have no village_id or taluka. This broke the Government dashboard. FIXED by tester: dict.get() on lines 33, 37 and 65.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/pilot/farmers", "issue": "If data_source is missing completely, Pydantic returns 422, not 400. An empty string correctly returns 400."},
+      {"endpoint": "GET /api/farms/{id}/gee-history", "issue": "S2 is limited to 60 images (sorted newest first). For a 12-month window this cuts off the oldest acquisitions: history started 2026-01-13 instead of 2025-12-06. Raise the limit or paginate, or label the range actually covered."},
+      {"endpoint": "startup ensure_data_class()", "issue": "Every farmer without data_class is labelled 'demo', including self-registered FRM-REG farmers. Real self-registered users would be mislabelled as DEMO."},
+      {"endpoint": "GET /api/farmer/farms", "issue": "A pilot farm shows condition 'unknown' / warnings no_data even after a genuine GEE observation is cached. The farmer view does not use gee_observations."},
+      {"endpoint": "DELETE /api/pilot/farmers/{id}", "issue": "A linked farmer user account is left with farmer_id=None. That user can still log in and /api/pilot/me then returns 404. Consider an explicit message or deactivating the account."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PilotFarmers table (insurance)", "issue": "The 'Latest NDVI' column stays 'Not fetched' after the GEE panel loads an observation. The list is not reloaded. It shows correctly after reloading or navigating.", "selector": "[data-testid='pilot-table']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/insurance/satellite Monitoring schedule", "issues": ["FARM-NSK-0001 is listed 3 times: 3 duplicate monitoring_schedules docs for inst-ins-1, probably left by earlier test runs. The schedule create endpoint should prevent duplicates."]},
+      {"screen": "/insurance/satellite results", "issue_note": "A pilot farm shows AI status 'Insufficient Data' even though a genuine observation exists", "issues": ["farm.health is not updated from genuine GEE observations"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_pilot_onboarding.py", "/app/test_reports/pytest/pilot_results.xml"],
+  "action_items": [
+    "Review the tester fix in routes_gov.py (.get for village_id/taluka). Also check other code paths that assume seeded-farmer fields when FRM-REG or pilot farmers exist.",
+    "gee-history: raise the S2 .limit(60) (e.g. 120) so 12 months are fully covered, or show the range actually covered",
+    "Don't mark self-registered FRM-REG farmers as data_class 'demo' in ensure_data_class",
+    "Reload the pilot list after a GEE observation loads so 'Latest NDVI' updates",
+    "Deduplicate monitoring schedules per farm/institution",
+    "Optionally return 400 instead of 422 when data_source is missing"
+  ],
+  "critical_code_review_comments": [
+    "routes_pilot._create_farmer links an existing FRM-REG user by mobile but leaves the orphan FRM-REG farmer document behind",
+    "pilot_access for bank on a demo farm returns early without a scope check (expected for demo). For pilot farms, bank scope is loan-based only, so banks cannot see pilot farms at all until a loan exists.",
+    "/api/pilot/me does find('farms', {farmer_id: None}) when the user is unlinked. It returns 404 only because the farmer lookup fails; the order of checks should be reversed.",
+    "insurance /search slices rows[:60] after the data_class filter, so it silently truncates once there are more than 60 farms"
+  ],
+  "updated_files": ["/app/backend/routes_gov.py", "/app/backend/tests/test_pilot_onboarding.py"],
+  "success_rate": {"backend": "100% of pilot tests (13/13); 1 pre-existing gov 500 found and fixed", "frontend": "~95% (all requested flows pass; 1 low-priority stale-column issue)"},
+  "seed_data_creation": "None kept. Created 'Workflow Test Record' twice (API run PLT-xxxx, UI run PLT-52d277) plus a test_pilot_*@example.com farmer user. All deleted: pilot farmers/farms = 0, test users = 0. Demo farm count unchanged (35 in DB, 33 visible to AIC-MAHA-089).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Credentials: insurance AIC-MAHA-089/INS-4402/Insure@123; other insurer KSG-MAHA-021/INS-7710/Insure@123; bank GKB-NSK-01/BNK-8812/Bank@123; gov MAHA-AGRI-DEPT-07/GOV-204/Gov@123; farmer FRM-NSK-0001/Farmer@123. Run with: REACT_APP_BACKEND_URL=... pytest tests/test_pilot_onboarding.py -n 0. It self-cleans and takes ~15s because EE results are cached. In Playwright, don't use wait_for_url('**/insurance**') after login: it matches /login/insurance. Wait for a sidebar link instead."
+}

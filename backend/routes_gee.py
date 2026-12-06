@@ -220,7 +220,7 @@ def _history(geojson: dict, start: str, end: str) -> dict:
     import ee
     gee._init()
     geom = ee.Geometry(geojson)
-    s2 = ee.ImageCollection(S2_DATASET).filterBounds(geom).filterDate(start, end).filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 60)).sort("system:time_start", False).limit(60)
+    s2 = ee.ImageCollection(S2_DATASET).filterBounds(geom).filterDate(start, end).filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 60)).sort("system:time_start", False).limit(120)
     s2rows = [f["properties"] for f in s2.map(lambda i: _stats(i, geom)).getInfo()["features"]]
     s1 = (ee.ImageCollection("COPERNICUS/S1_GRD").filterBounds(geom).filterDate(start, end).filter(ee.Filter.eq("instrumentMode", "IW"))
           .filter(ee.Filter.listContains("transmitterReceiverPolarisation", "VV")).filter(ee.Filter.listContains("transmitterReceiverPolarisation", "VH"))

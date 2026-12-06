@@ -46,3 +46,9 @@ GEE connection, telephony provider, scheduled monitoring cron.
 - Frontend: components/GeeObservation.jsx panel at top of Satellite Monitoring; old gallery/AI analysis remain labelled SAMPLE (seeded) over static EOX basemap.
 - GET /api/gee/status health check; GEE_* secrets set. Note: service account lacks earthengine.thumbnails.create, so imagery is rendered from sampleRectangle pixels.
 - Backlog: replace seeded SAMPLE observations/AI analysis/alerts with genuine EE data; Sentinel-1 genuine.
+
+## Iteration 5 (2026-12-06) — Real pilot onboarding
+- backend/routes_pilot.py: consent-gated pilot farmer registration (data_class "pilot"), boundary save (area computed, farmer-confirmed), CSV + GeoJSON import, land-verification (gov only, evidence required), farmer erase (consent withdrawal), audit logs, pilot_access() RBAC (insurance by institution, gov all, bank by loans, farmer own).
+- gee-history (S2 NDVI + S1 VV/VH) endpoint; frontend /insurance/pilot, /gov/pilot (PilotFarmers.jsx), pilot-only workspace (genuine EE only), DEMO DATA / REAL PILOT tags + filter on Satellite Monitoring.
+- No real farmer data has been loaded yet — awaiting user-provided consented farmer + boundary. Test records were deleted.
+- Backlog: update farm.health from genuine NDVI; Latest NDVI column refresh; bank pilot view; real land-record integration.

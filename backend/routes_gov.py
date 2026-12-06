@@ -30,11 +30,11 @@ async def overview(user=Depends(GOV)):
     rains = {r["village_id"]: r for r in await find("rainfall_records", {})}
     vrows, env_alerts = [], []
     for v in villages:
-        vf = [f for f in farms if f["village_id"] == v["id"]]
+        vf = [f for f in farms if f.get("village_id") == v["id"]]
         risk = await _village_risk(v, rains.get(v["id"]), vf)
         nd = [f["health"]["ndvi"] for f in vf if f.get("health", {}).get("ndvi")]
         vrows.append({"village_id": v["id"], "village": v["name"], "taluka": v["taluka"], "farms": len(vf),
-                      "farmers": sum(1 for x in farmers if x["village_id"] == v["id"]), "area_ha": round(sum(f["area_ha"] for f in vf), 2),
+                      "farmers": sum(1 for x in farmers if x.get("village_id") == v["id"]), "area_ha": round(sum(f["area_ha"] for f in vf), 2),
                       "avg_ndvi": round(mean(nd), 3) if nd else None, **risk, "lat": v["lat"], "lon": v["lon"]})
         if risk["drought"] != "Low":
             env_alerts.append({"village": v["name"], "type": "Drought risk", "level": risk["drought"],
@@ -62,7 +62,7 @@ async def overview(user=Depends(GOV)):
         return {"farm_id": f["id"], "farmer": fmap.get(f["farmer_id"], {}).get("name"), "farmer_id": f["farmer_id"],
                 "village": f["village"], "crop": f["crop"], "area_ha": f["area_ha"], "health": f.get("health", {}).get("category")}
     lists = {
-        "farmers": [{"farmer_id": x["id"], "farmer": x["name"], "village": x["village"], "taluka": x["taluka"], "language": x["language"]} for x in farmers],
+        "farmers": [{"farmer_id": x["id"], "farmer": x["name"], "village": x["village"], "taluka": x.get("taluka"), "language": x["language"]} for x in farmers],
         "villages": vrows, "area": [frow(f) for f in farms if f.get("monitored")],
         "attention": [frow(f) for f in farms if f.get("health", {}).get("category") not in ("Healthy", "Normal")],
         "conditions": [{"category": k, "farms": v} for k, v in cond.items()],

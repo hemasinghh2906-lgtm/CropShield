@@ -20,6 +20,7 @@ BOUNDS = (15.6, 22.1, 72.6, 80.9)  # Maharashtra bounding box (lat_min, lat_max,
 
 async def ensure_data_class():
     q = {"data_class": {"$exists": False}}
+    await db.farmers.update_many({**q, "self_registered": True}, {"$set": {"data_class": "self_registered"}})
     await db.farmers.update_many(q, {"$set": {"data_class": "demo"}})
     await db.farms.update_many(q, {"$set": {"data_class": "demo"}})
 

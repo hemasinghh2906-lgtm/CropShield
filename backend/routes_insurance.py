@@ -184,6 +184,8 @@ async def create_schedule(body: ScheduleIn, user=Depends(INS)):
     farm = await db.farms.find_one({"id": body.farm_id}, NOPID)
     if not farm or farm["farmer_id"] not in await insurance_farmer_ids(user["institution_id"]):
         raise HTTPException(404, "Farm not found in your institution")
+    if await db.monitoring_schedules.find_one({"farm_id": farm["id"], "institution_id": user["institution_id"], "status": "Active"}):
+        raise HTTPException(409, f"{farm['id']} already has an active monitoring schedule")
     try:
         start = date.fromisoformat(body.start_date)
     except ValueError:
