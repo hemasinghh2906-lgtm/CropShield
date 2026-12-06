@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { GeoJSON, LayersControl, MapContainer, Marker, Polygon, TileLayer, Tooltip, useMap } from "react-leaflet";
 import L from "leaflet";
 import { HEALTH_COLORS } from "@/lib/api";
@@ -18,15 +18,20 @@ export const dotIcon = (color = "#F9A825") => L.divIcon({
 
 function Fit({ farms, selected }) {
   const map = useMap();
+  const latest = useRef(farms);
+  latest.current = farms;
+  const key = `${selected || ""}|${farms.map((f) => f.farm_id || f.id).join(",")}`;
   useEffect(() => {
-    const sel = selected ? farms.find((f) => f.farm_id === selected || f.id === selected) : null;
+    const list = latest.current;
+    const sel = selected ? list.find((f) => f.farm_id === selected || f.id === selected) : null;
     if (sel?.geometry) {
       map.flyToBounds(L.geoJSON(sel.geometry).getBounds(), { maxZoom: 17, duration: 0.8 });
       return;
     }
-    const withGeom = farms.filter((f) => f.geometry);
+    const withGeom = list.filter((f) => f.geometry);
     if (withGeom.length) map.fitBounds(L.geoJSON({ type: "FeatureCollection", features: withGeom.map((f) => ({ type: "Feature", geometry: f.geometry })) }).getBounds(), { padding: [30, 30], maxZoom: 16 });
-  }, [farms, selected, map]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, map]);
   return null;
 }
 
