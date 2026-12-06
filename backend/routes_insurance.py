@@ -92,7 +92,7 @@ async def farmers(q: str = "", village: str = "", user=Depends(INS)):
 @router.get("/farmer-list")
 async def farmer_list(q: str = "", user=Depends(INS)):
     allowed = await insurance_farmer_ids(user["institution_id"])
-    rows = await find("farmers", {"id": {"$in": list(allowed)}, **text_query(q, ["name", "id", "village"])}, ("name", 1), 40)
+    rows = await find("farmers", {"id": {"$in": list(allowed)}, "data_class": {"$ne": "pilot"}, **text_query(q, ["name", "id", "village"])}, ("name", 1), 40)
     vil = {v["id"]: v for v in await find("villages", {})}
     return [{"id": f["id"], "name": f["name"], "village": f["village"], "language": f["language"],
              "lat": vil[f["village_id"]]["lat"], "lon": vil[f["village_id"]]["lon"]} for f in rows]
@@ -146,16 +146,18 @@ async def create_farm(body: FarmIn, user=Depends(INS)):
 @router.get("/mapping/search")
 async def mapping_search(q: str, user=Depends(INS)):
     vills = await find("villages", text_query(q, ["name", "taluka", "gram_panchayat"]))
-    farms = await find("farms", text_query(q, ["survey_no", "id"]), limit=20)
+    farms = await find("farms", {**text_query(q, ["survey_no", "id"]), "data_class": {"$ne": "pilot"}}, limit=20)
     return ([{"type": "village", "label": f"{v['name']} ({v['taluka']}, {v['gram_panchayat']})", "lat": v["lat"], "lon": v["lon"]} for v in vills]
             + [{"type": "parcel", "label": f"{f['survey_no']} - {f['id']} ({f['village']})", "lat": f["centroid"][0],
                 "lon": f["centroid"][1], "farm_id": f["id"]} for f in farms])
 
 
 @router.get("/search")
-async def sat_search(q: str = "", user=Depends(INS)):
+async def sat_search(q: str = "", data_class: str = "", user=Depends(INS)):
     rows = await search_farms(q, await insurance_farmer_ids(user["institution_id"]))
-    return [{"farm_id": r["id"], "farmer_id": r["farmer_id"], "farmer_name": r["farmer_name"], "village": r["village"],
+    if data_class in ("pilot", "demo"):
+        rows = [r for r in rows if (r.get("data_class") or "demo") == data_class]
+    return [{"data_class": r.get("data_class") or "demo", "farm_id": r["id"], "farmer_id": r["farmer_id"], "farmer_name": r["farmer_name"], "village": r["village"],
              "crop": r["crop"], "area_ha": r["area_ha"], "health": r.get("health", {}).get("category")} for r in rows[:60]]
 
 

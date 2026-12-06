@@ -33,7 +33,7 @@ async def _farms(fid: str):
         condition = {"Healthy": "good", "Normal": "good", "Moderate Stress": "watch", "Severe Stress": "bad"}.get(cat, "unknown")
         out.append({"id": f["id"], "village": f["village"], "crop": f["crop"], "area_ha": f["area_ha"], "survey_no": f["survey_no"],
                     "geometry": f["geometry"], "centroid": f["centroid"], "condition": condition, "warnings": warnings,
-                    "drought": a.get("drought_stress"), "rain_dev": dev})
+                    "drought": a.get("drought_stress"), "rain_dev": dev, "data_class": f.get("data_class", "demo")})
     return out
 
 

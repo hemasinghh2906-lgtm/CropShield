@@ -56,7 +56,12 @@ async def register(body: RegisterIn):
     user = {"id": new_id(), "name": name, "email": email, "mobile": mobile, "role": role, "designation": designation,
             "account_type": body.account_type, "institution_id": None, "password_hash": hash_password(body.password),
             "status": "pending" if needs_approval else "active", "created_at": now_iso()}
-    if role == "farmer":
+    pilot = await db.farmers.find_one({"mobile": mobile, "data_class": "pilot"}, NOPID) if role == "farmer" else None
+    if pilot and await db.users.find_one({"farmer_id": pilot["id"]}):
+        pilot = None
+    if pilot:
+        user["farmer_id"] = pilot["id"]
+    elif role == "farmer":
         user["farmer_id"] = "FRM-REG-" + new_id()[:6]
         await db.farmers.insert_one({"id": user["farmer_id"], "name": name, "mobile": mobile, "village": "—", "language": "en",
                                      "registered_by": None, "registered_at": now_iso(), "self_registered": True})

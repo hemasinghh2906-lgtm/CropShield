@@ -5,6 +5,7 @@ import { api, errMsg, fdate, HEALTH_COLORS } from "@/lib/api";
 import { Badge, Btn, Card, DemoTag } from "@/components/kit";
 import SatTile from "@/components/SatTile";
 import GeeObservation from "@/components/GeeObservation";
+import GeeHistory from "@/components/GeeHistory";
 import { ExportBtns, printReport } from "@/lib/exporting";
 
 const TABS = [
@@ -133,6 +134,17 @@ export default function SatelliteWorkspace({ farmId, decision = true }) {
   if (err) return <Card><p className="text-sm text-red-700">{err}</p></Card>;
   if (!d) return <Card><div className="flex items-center gap-2 text-sm text-[#5C6B62]"><Loader2 className="h-4 w-4 animate-spin" /> Loading satellite workspace…</div></Card>;
   const sel = shown.find((o) => o.id === selId) || shown[0];
+  if (d.farm.data_class === "pilot") {
+    return (
+      <div className="space-y-5" data-testid="satellite-workspace-pilot">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900">
+          <DemoTag text="REAL PILOT FARM" /><span>Only genuine Earth Engine observations are shown for this farm. There are no sample or seeded values, and basemaps are never used as observations.</span>
+        </div>
+        <GeeObservation farmId={farmId} />
+        <GeeHistory farmId={farmId} />
+      </div>
+    );
+  }
   const chart = (d.analysis.history || []).map((h) => ({ date: h.date, ndvi: h.ndvi }));
   return (
     <div className="space-y-5" data-testid="satellite-workspace">

@@ -10,7 +10,9 @@ from core import NOPID, db, now_iso, require
 from engine import S2_DATASET, gee
 
 router = APIRouter(prefix="/api", tags=["earth-engine"])
-INST = require("insurance", "bank", "government")
+from routes_pilot import pilot_access
+
+INST = require("insurance", "bank", "government", "farmer")
 MASK_CLASSES = [3, 8, 9, 10, 11]  # SCL: cloud shadow, cloud medium/high, thin cirrus, snow/ice
 MIN_VALID_FRACTION = 0.5
 PALETTE = ["a50026", "f46d43", "fee08b", "a6d96a", "1a9850"]
@@ -106,6 +108,7 @@ async def gee_observation(farm_id: str, start: str | None = None, end: str | Non
     farm = await db.farms.find_one({"id": farm_id}, NOPID)
     if not farm or not farm.get("geometry"):
         raise HTTPException(404, "Farm or its saved polygon not found")
+    await pilot_access(user, farm)
     end = end or date.today().isoformat()
     start = start or (date.today() - timedelta(days=90)).isoformat()
     try:
@@ -167,6 +170,7 @@ async def gee_verify(farm_id: str, image_id: str, acquisition_date: str | None =
     farm = await db.farms.find_one({"id": farm_id}, NOPID)
     if not farm or not farm.get("geometry"):
         raise HTTPException(404, "Farm or its saved polygon not found")
+    await pilot_access(user, farm)
     if not image_id.startswith(S2_DATASET + "/"):
         raise HTTPException(400, f"image_id must belong to {S2_DATASET}")
     if not gee.configured:
@@ -210,3 +214,52 @@ async def genuine_observation(farm: dict, start: str, end: str):
            "ndvi": round(b["mean"], 4), "ndvi_min": round(b["min"], 4), "ndvi_max": round(b["max"], 4), "valid_pixels": b["valid"], "total_pixels": b["total"],
            "bands": "B8, B4 (NDVI); SCL mask", "demo": False, "data_label": "Genuine Sentinel-2 via Earth Engine"}
     return obs, {"candidates": q["candidates"]}
+
+
+def _history(geojson: dict, start: str, end: str) -> dict:
+    import ee
+    gee._init()
+    geom = ee.Geometry(geojson)
+    s2 = ee.ImageCollection(S2_DATASET).filterBounds(geom).filterDate(start, end).filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 60)).sort("system:time_start", False).limit(60)
+    s2rows = [f["properties"] for f in s2.map(lambda i: _stats(i, geom)).getInfo()["features"]]
+    s1 = (ee.ImageCollection("COPERNICUS/S1_GRD").filterBounds(geom).filterDate(start, end).filter(ee.Filter.eq("instrumentMode", "IW"))
+          .filter(ee.Filter.listContains("transmitterReceiverPolarisation", "VV")).filter(ee.Filter.listContains("transmitterReceiverPolarisation", "VH"))
+          .sort("system:time_start", False).limit(40))
+
+    def s1stat(i):
+        v = i.select(["VV", "VH"]).reduceRegion(ee.Reducer.mean(), geom, 10, maxPixels=1e8)
+        return ee.Feature(None, {"id": i.id(), "t": i.get("system:time_start"), "vv": v.get("VV"), "vh": v.get("VH"), "orbit": i.get("orbitProperties_pass")})
+    s1rows = [f["properties"] for f in s1.map(s1stat).getInfo()["features"]]
+    return {"s2": s2rows, "s1": s1rows}
+
+
+@router.get("/farms/{farm_id}/gee-history")
+async def gee_history(farm_id: str, start: str | None = None, end: str | None = None, user=Depends(INST)):
+    farm = await db.farms.find_one({"id": farm_id}, NOPID)
+    if not farm or not farm.get("geometry"):
+        raise HTTPException(404, "Farm or its saved polygon not found")
+    await pilot_access(user, farm)
+    end = end or (date.today() + timedelta(days=1)).isoformat()
+    start = start or (date.today() - timedelta(days=365)).isoformat()
+    try:
+        s, e = date.fromisoformat(start), date.fromisoformat(end)
+    except ValueError:
+        raise HTTPException(400, "Dates must be YYYY-MM-DD")
+    if s >= e or (e - s).days > 800:
+        raise HTTPException(400, "Date range must be 1-800 days with start before end")
+    base = {"farm_id": farm_id, "requested_range": {"start": start, "end": end}, "datasets": {"sentinel2": S2_DATASET, "sentinel1": "COPERNICUS/S1_GRD"}}
+    if not gee.configured:
+        return {**base, "ee_status": "not_configured", "message": "NO DATA AVAILABLE: Earth Engine is not configured", "sentinel2": [], "sentinel1": []}
+    try:
+        q = await asyncio.wait_for(asyncio.to_thread(_history, farm["geometry"], start, end), timeout=120)
+    except Exception as ex:
+        msg = str(ex).replace(gee.key_json or "\0", "[redacted]").replace(gee.account or "\0", "[service-account]")[:200]
+        return {**base, "ee_status": "failed", "message": f"Earth Engine request failed: {ex.__class__.__name__}: {msg}", "sentinel2": [], "sentinel1": []}
+    iso = lambda t: datetime.fromtimestamp(t / 1000, timezone.utc).isoformat()
+    s2 = [{"image_id": f"{S2_DATASET}/{r['id']}", "acquired": iso(r["t"]), "cloud_pct": r["cloud"], "ndvi_mean": round(r["mean"], 4) if r.get("mean") is not None else None,
+           "valid_fraction": round(r["valid"] / r["total"], 3) if r.get("total") and r.get("valid") is not None else 0,
+           "usable": bool(r.get("total") and r.get("valid") and r["valid"] / r["total"] >= MIN_VALID_FRACTION and r.get("mean") is not None)} for r in q["s2"]]
+    s1 = [{"image_id": f"COPERNICUS/S1_GRD/{r['id']}", "acquired": iso(r["t"]), "vv_db": round(r["vv"], 2) if r.get("vv") is not None else None,
+           "vh_db": round(r["vh"], 2) if r.get("vh") is not None else None, "orbit": r.get("orbit")} for r in q["s1"]]
+    return {**base, "ee_status": "completed", "message": None if (s2 or s1) else "NO DATA AVAILABLE for this farm in the requested range",
+            "sentinel2": sorted(s2, key=lambda x: x["acquired"]), "sentinel1": sorted(s1, key=lambda x: x["acquired"])}

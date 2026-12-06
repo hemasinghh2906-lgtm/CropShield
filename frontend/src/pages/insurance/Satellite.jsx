@@ -53,8 +53,9 @@ export default function Satellite() {
   const [rows, setRows] = useState([]);
   const [farmId, setFarmId] = useState(sp.get("farm"));
   const [ver, setVer] = useState(0);
+  const [dc, setDc] = useState("");
   useEffect(() => { setQ(sp.get("q") || ""); if (sp.get("farm")) setFarmId(sp.get("farm")); }, [sp]);
-  useEffect(() => { const t = setTimeout(() => api.get("/insurance/search", { params: { q } }).then((r) => setRows(r.data || [])).catch(() => {}), 250); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { const t = setTimeout(() => api.get("/insurance/search", { params: { q, data_class: dc } }).then((r) => setRows(r.data || [])).catch(() => {}), 250); return () => clearTimeout(t); }, [q, dc]);
   const pick = (r) => { setFarmId(r.farm_id); setSp({ farm: r.farm_id }); };
   return (
     <div className="space-y-5">
@@ -64,10 +65,10 @@ export default function Satellite() {
         <input data-testid="satellite-search-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search farmer name, Farmer ID, Farm ID or village…"
           className="w-full rounded-2xl border-2 border-[#133E2B]/15 bg-white py-4 pl-14 pr-4 text-base shadow-sm outline-none transition-[border-color] focus:border-[#4E8D68]" />
       </div>
-      <Card title={`Registered farms (${rows.length})`} testid="satellite-results">
+      <Card title={`Registered farms (${rows.length})`} testid="satellite-results" action={<select data-testid="satellite-dataclass-filter" value={dc} onChange={(e) => setDc(e.target.value)} className="rounded-lg border border-[#D5DED9] px-2 py-1.5 text-xs font-semibold"><option value="">All data</option><option value="pilot">Real pilot data</option><option value="demo">Demo data</option></select>}>
         <div className="thin-scroll max-h-64 overflow-y-auto">
           <DataTable testid="satellite-results-table" rowKey="farm_id" rows={rows} onRow={pick} selectedKey={farmId} columns={[
-            { key: "farm_id", label: "Farm ID" }, { key: "farmer_name", label: "Farmer", render: (r) => <span><b>{r.farmer_name}</b> <span className="text-xs text-[#5C6B62]">{r.farmer_id}</span></span> },
+            { key: "farm_id", label: "Farm ID", render: (r) => <span>{r.farm_id} <span className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold ${r.data_class === "pilot" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`} data-testid={`dc-${r.farm_id}`}>{r.data_class === "pilot" ? "REAL PILOT" : "DEMO DATA"}</span></span> }, { key: "farmer_name", label: "Farmer", render: (r) => <span><b>{r.farmer_name}</b> <span className="text-xs text-[#5C6B62]">{r.farmer_id}</span></span> },
             { key: "village", label: "Village" }, { key: "crop", label: "Crop" }, { key: "area_ha", label: "Area", render: (r) => ha(r.area_ha) }, { key: "health", label: "AI status", render: (r) => <Badge value={r.health} /> },
           ]} />
         </div>

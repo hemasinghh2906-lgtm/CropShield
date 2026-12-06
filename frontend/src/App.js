@@ -5,6 +5,7 @@ import { LangProvider } from "@/lib/i18n";
 import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
+import PilotFarmers from "@/pages/PilotFarmers";
 import Shell from "@/components/Shell";
 import NotifyCenter from "@/components/NotifyCenter";
 import { PageHeader } from "@/components/kit";
@@ -47,6 +48,7 @@ export default function App() {
               <Route path="satellite" element={<Satellite />} />
               <Route path="alerts" element={<Alerts />} />
               <Route path="claims" element={<Claims />} />
+              <Route path="pilot" element={<PilotFarmers />} />
               <Route path="notifications" element={<Notif role="insurance" alertsUrl="/insurance/alerts" />} />
             </Route>
             <Route path="/bank" element={<Guard role="bank" />}>
@@ -61,6 +63,7 @@ export default function App() {
               <Route path="registration" element={<GovRegistration />} />
               <Route path="land" element={<GovLand />} />
               <Route path="village" element={<GovVillage />} />
+              <Route path="pilot" element={<PilotFarmers />} />
               <Route path="notifications" element={<GovNotifications />} />
             </Route>
             <Route path="/farmer" element={<Guard role="farmer" />}>

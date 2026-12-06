@@ -18,6 +18,7 @@ import notify
 import routes_compat
 import routes_register
 import routes_gee
+import routes_pilot
 
 app = FastAPI(title="CropShield API", description="Agricultural insurance, lending and satellite monitoring platform", version="1.0",
               docs_url="/api/docs", redoc_url="/api/redoc", openapi_url="/api/openapi.json")
@@ -213,6 +214,9 @@ async def farm_bundle(farm_id: str):
 @api.get("/farms/{farm_id}/satellite")
 async def farm_satellite(farm_id: str, user=Depends(require(*INSTITUTIONAL))):
     farm, farmer, obs, rain, analysis = await farm_bundle(farm_id)
+    await routes_pilot.pilot_access(user, farm)
+    if farm.get("data_class") == "pilot" and user["role"] != "government":
+        farmer = {k: v for k, v in (farmer or {}).items() if k != "mobile"}
     return {"farm": farm, "farmer": farmer, "observations": obs, "rainfall": rain, "analysis": analysis, "status": satellite_status()}
 
 
@@ -240,6 +244,7 @@ async def startup():
         await db[coll].create_index(field)
     await db.users.create_index("email", unique=True, partialFilterExpression={"email": {"$type": "string"}})
     await routes_register.ensure_admin()
+    await routes_pilot.ensure_data_class()
     if await seed():
         logger.info("Seeded CropShield demonstration dataset")
 
@@ -253,5 +258,6 @@ app.include_router(notify.router)
 app.include_router(routes_compat.router)
 app.include_router(routes_register.router)
 app.include_router(routes_gee.router)
+app.include_router(routes_pilot.router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
                    allow_methods=["*"], allow_headers=["*"])

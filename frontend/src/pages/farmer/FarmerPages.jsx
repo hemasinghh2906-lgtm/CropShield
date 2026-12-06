@@ -118,6 +118,8 @@ export function FarmerLoan() {
   );
 }
 
+import GeeObservation from "@/components/GeeObservation";
+
 export function FarmerHealth() {
   const d = useGet("/farmer/farms");
   const { t, crop } = useLang();
@@ -136,6 +138,7 @@ export function FarmerHealth() {
           </div>
           <div className="mt-4 text-sm font-semibold text-[#5C6B62]">{t("alerts")}</div>
           <div className="mt-2"><Warnings codes={f.warnings} /></div>
+          {f.data_class === "pilot" && <div className="mt-4"><GeeObservation farmId={f.id} /></div>}
         </div>
       ))}</div>
       <div className="mt-6"><FarmMap farms={d} /></div>
