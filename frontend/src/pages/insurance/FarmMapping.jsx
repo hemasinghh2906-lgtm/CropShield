@@ -148,9 +148,8 @@ export default function FarmMapping() {
               <Btn variant="outline" onClick={() => { setPts([]); setDrawing(false); }} disabled={!pts.length} data-testid="mapping-delete-polygon"><Trash2 className="h-4 w-4" />Delete polygon</Btn>
               <span className="ml-auto flex items-center gap-1.5 font-mono-data text-xs text-[#5C6B62]" data-testid="mapping-cursor-coords"><MousePointerClick className="h-3.5 w-3.5" />{cursor ? `${cursor[0]}, ${cursor[1]}` : "move over map"}</span>
             </div>
-            {!farmer && <p className="mb-2 text-sm text-[#E65100]">Select a farmer first to enable drawing.</p>}
-            {drawing && <p className="mb-2 text-sm text-[#133E2B]">Click on the map to add boundary corners. Drag yellow points to edit.</p>}
-            <GeoMap farms={farms.map((f) => ({ ...f, farm_id: f.id, health: "Normal" }))} base="sat" height={560} testid="mapping-map" fit={farms.length > 0 && !pts.length} selected={target}>
+            <p className={`mb-2 min-h-5 text-sm ${farmer ? "text-[#133E2B]" : "text-[#E65100]"}`}>{!farmer ? "Select a farmer first to enable drawing." : drawing ? "Click on the map to add boundary corners. Drag yellow points to edit." : ""}</p>
+            <GeoMap farms={farms.map((f) => ({ ...f, farm_id: f.id, health: "Normal" }))} base="sat" height={560} testid="mapping-map" fit={farms.length > 0} selected={target}>
               <DrawLayer pts={pts} setPts={setPts} drawing={drawing} setCursor={setCursor} flyTo={flyTo} />
             </GeoMap>
           </Card>

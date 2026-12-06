@@ -1,0 +1,28 @@
+{
+  "summary": "Frontend-only retest of the Farm Mapping recenter bug (GeoMap Fit stable key). The original bug is FIXED: after a location search (Nashik -> Makhmalabad result), more than 60 mouse moves over the map left the center unchanged (measured from mapping-cursor-coords at the map centre). Drag pans and stays put. Wheel zoom (z16->19) and the +/- control (19->17->18) work and stay put. A second search plus hover does not jump back to FARM-NSK-0013. Selecting a farm in mapping-target-select flies to its boundary. Drawing works: clicks add points, the polygon and area show, vertex drag updates the points, undo works, and save shows the success toast and mapping-saved-message. The new farm appeared in the target select. One remaining recenter bug: Delete polygon, or undoing to 0 points, snaps the map back to the farmer's farms.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "FarmMapping / GeoMap Fit", "issue": "Clicking Delete polygon, or Undo until 0 points remain, recenters the map to the farmer's farm bounds. Reproduced twice: 20.0262,73.7449 -> 20.1689,73.9810 after delete, and 20.0270,73.7480 -> 20.3423,74.2304 after undo to 0. RCA: FarmMapping passes fit={farms.length>0 && !pts.length}. When pts goes 1->0, <Fit> unmounts and remounts, and its mount effect calls fitBounds/flyToBounds again. The stable key does not help because the component itself remounts.", "selector": "[data-testid=mapping-delete-polygon], [data-testid=mapping-undo]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Farm Mapping", "issues": ["Toggling Draw on or off adds or removes the 'Click on the map to add boundary corners' paragraph above the map. This shifts the map down or up by about 28px, so after 'Finish drawing' the vertices are no longer under the cursor. The user may drag the map instead of a point. Suggest reserving fixed space or overlaying the hint inside the map."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Stop Fit from remounting when the pts length changes. Always render <Fit> when farms.length>0 and pass a 'disabled' flag, or keep the last-fitted key in a ref (or module/parent state) so a remount does not re-fit. Delete polygon and undo must not recenter.",
+    "Optional: avoid the layout shift from the drawing hint paragraph above the map."
+  ],
+  "critical_code_review_comments": [
+    "GeoMap Fit: the key-based effect is correct for re-renders. Remount is still a trigger, though: any parent toggling of `fit` or a conditional render will re-fit.",
+    "DrawLayer flyTo effect depends on the flyTo array reference. That is fine because every result click creates a new array, so clicking the same result again flies there (verified)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "92% (12/13 checks; delete/undo-to-zero recenter fails)"},
+  "seed_data_creation": "Created FARM-NSK-0035 (survey 'TEST_Gat 999', farmer FRM-NSK-0011, no policy) via save. Deleted the farms doc and its land_verification_records doc by id. One audit_logs entry 'save_boundary' remains (audit trail), and the farm id counter has advanced.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Measure map center by hovering the mouse at the map centre and reading [data-testid=mapping-cursor-coords]. Measure zoom from tile img src (z/x/y). 'Nashik' search returns result-0 = village Makhmalabad; Nominatim also works. Farmer list index 0 = Anita Wagh FRM-NSK-0011 with FARM-NSK-0013. Saving creates a real farm with no delete API, so clean up via Mongo by the returned id."
+}
