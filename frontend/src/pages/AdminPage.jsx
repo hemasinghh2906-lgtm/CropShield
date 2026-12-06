@@ -25,7 +25,7 @@ function Pending({ rows, insts, reload }) {
         <div key={u.id} className="flex flex-col gap-3 rounded-xl border border-[#E2E8E5] p-4 lg:flex-row lg:items-center" data-testid={`pending-${u.email}`}>
           <div className="min-w-0 flex-1">
             <div className="font-semibold text-[#18241D]">{u.name} <span className="ml-1 rounded-full bg-[#EAF4EE] px-2 py-0.5 text-xs font-semibold text-[#133E2B]">{u.designation}</span></div>
-            <div className="truncate text-sm text-[#5C6B62]">{u.email} · {u.mobile} · requested {u.created_at?.slice(0, 10)}</div>
+            <div className="break-all text-sm text-[#5C6B62]">{u.email} · {u.mobile} · requested {u.created_at?.slice(0, 10)}</div>
           </div>
           <select data-testid={`pending-inst-${u.email}`} className={`${inputCls} lg:w-64`} value={pick[u.id] || ""} onChange={(e) => setPick({ ...pick, [u.id]: e.target.value })}>
             <option value="">Assign {ROLE_LABEL[u.role]} institution…</option>
