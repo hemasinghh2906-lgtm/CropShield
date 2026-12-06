@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 10: Institution Heads + membership management. CRITICAL BLOCKER FOUND AND FIXED: every POST /api/auth/register (all account types, including farmer) returned 500, because routes_register.py line 52 still referenced the removed field body.organization (AttributeError). I deleted that unused line. After the fix, the new pytest suite passed 37/37: all 5 seeded heads log in with unchanged credentials, /auth/me shows is_institution_head=true and the right institution, and their dashboards return 200. /institutions/public returns exactly the expected codes per type, and field_officer gets the insurance ones. Registration works for all 6 institutional types; missing, wrong-type, unknown or unheaded institution codes return 400. Each head sees only its own institution's requests. Cross-institution approve/reject returns 404, and farmers, pending users and approved members get 403 on /membership/*. I tested approve with a department, double approve (409), reject without a reason (400) and with a reason, suspend (400 without a reason, then 403 on /insurance/farmers) and reactivate (access restored). Bank and gov heads approved their own users. Admin approve/reject syncs the membership_requests status. Admin suspend blocks API access, and a non-admin gets 403. Farmer login and registration still work. UI (Playwright, 1920px): /register shows the institution select with the correct options per type and blocks an empty select; the success card shows the USR, EMP and institution IDs and the Institution Head message; the helpline dialog appears for insurance and not for bank. The AIC head sees Membership Management in the sidebar; on the Pending tab rows show name, email, phone, designation/role, institution and registered date. Reject without a reason shows an error toast, and reject with a reason works. Approve with dept 'Claims' moves the row to Members. History shows 'Decision by Priya Kulkarni (INS-4402)', the timestamp and the reason. Suspend and reactivate work in the UI. The approved applicant logs in by email and reaches /insurance and /insurance/farmers; there is no Membership nav for them, /insurance/membership shows a denied message, and the profile shows AIC-MAHA-089, Claims and 'Institution verified'. The rejected applicant is redirected to /profile with the 'Membership not approved' badge. The bank head sees only the bank user; the gov head's membership page works.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/auth/register", "issue": "FIXED by testing agent: 500 AttributeError 'RegisterIn' object has no attribute 'organization' (leftover line `org = re.sub(... body.organization ...)`). This blocked ALL registrations, including farmers.", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/auth/login", "issue": "A user suspended by the admin (users.status='suspended') still gets 200 and a token at login, then 403 'Account not approved' on every call. Login only checks pending/rejected. Block suspended users at login with a clear message."},
+      {"endpoint": "POST /api/admin/users/{id}/suspend", "issue": "There is no unsuspend/reactivate endpoint for the admin. Seeded institution heads are not protected, so the admin can suspend a head and lock out a whole institution. The membership_requests record stays 'approved', so the head's Members tab still lists the suspended user as approved."},
+      {"endpoint": "POST /api/membership/requests/{id}/reactivate", "issue": "Does not clear request.reason or users.rejection_reason. After reactivation the Members row still shows 'Reason: Left company' from the suspension."},
+      {"endpoint": "POST /api/admin/users/{id}/approve", "issue": "The admin can approve to a different institution_code than requested. membership_requests.institution_id keeps the original institution, so the request shows as 'approved' in the wrong head's list."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "MembershipPage", "issue": "load() calls GET /membership/requests before the is_institution_head check, so a non-head visiting /insurance/membership triggers a 403 (twice, from StrictMode). It is harmless, but skip the call for non-heads.", "selector": "[data-testid='membership-denied']", "priority": "LOW"},
+      {"component": "MembershipPage", "issue": "Suspended members appear only in the History tab, which is where the Reactivate button lives. There is no Suspended tab/filter, so finding them is not obvious.", "selector": "[data-testid^='reactivate-']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/profile (rejected/suspended institutional user)", "issues": ["The banner still says 'stays locked until an administrator verifies your membership'. It should mention the Institution Head and show the rejection reason.", "The institution row shows '(not yet verified)' for a seeded, verified institution."]},
+      {"screen": "Membership toasts", "issues": ["Awkward copy: 'Request — member suspended' / 'Request — member reactivated'."]},
+      {"screen": "Membership Pending row", "issues": ["Action inputs sometimes wrap under the details and sometimes sit to the right, depending on text length, so the layout is inconsistent between rows.", "History lines don't say who performed each event (only the final decision shows 'Decision by')."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_membership_heads.py", "/app/test_reports/pytest/iter10.xml"],
+  "action_items": [
+    "Review the fix in routes_register.py (removed the stale body.organization line). Registration was completely broken before it.",
+    "Reject users with status 'suspended' at /auth/login; add an admin unsuspend endpoint; forbid admin-suspending institution heads (or warn); keep membership_requests status in sync on admin suspend",
+    "Clear reason/rejection_reason on reactivate",
+    "Use rejection- and suspension-specific wording on /profile (mention the Institution Head and show the reason)",
+    "Skip the membership fetch for non-heads; consider a Suspended tab"
+  ],
+  "critical_code_review_comments": [
+    "The routes_register.register Pydantic model lost 'organization', but the handler still read it. Add a quick smoke test for registration to CI.",
+    "Head suspension sets users.institution_id=None, but admin suspension only sets status. Two different suspension mechanisms (membership_status vs status) can drift apart; consider unifying them.",
+    "Rejected users cannot re-apply to the same or another institution (there is no re-request endpoint).",
+    "mark_heads runs at every startup and backfills requests for legacy pending users whose pending_institution_id points to unheaded test institutions. Only the Super Admin can resolve those; this is acceptable but should be documented."
+  ],
+  "updated_files": ["/app/backend/routes_register.py (removed line 52 referencing body.organization)", "/app/backend/tests/test_membership_heads.py"],
+  "success_rate": {"backend": "100% (37/37) after the 1-line fix; 0% of registration before it", "frontend": "100% of requested flows pass; minor UX issues"},
+  "seed_data_creation": "Test users created (there is no delete API; clean up by email): pytest run STAMP 589047: test_ins_aic_589047@example.com (approved AIC, suspended then reactivated), test_ins_ksg_589047 (rejected by admin), test_bank_gkb_589047 (approved by GKB head), test_bank_drb_589047 (approved by admin, then ADMIN-SUSPENDED), test_gov_589047 (approved by gov head), test_fo_aic_589047 (pending at AIC), test_ins_rej_589047 (rejected by AIC head), test_farmer_589047 (farmer, FRM-REG-*). UI run: test_uia_954443 (approved AIC, dept Claims, suspended then reactivated), test_uir_954443 (rejected), test_uib_954443 (pending at GKB). All passwords are Pass1234, all @example.com. Seeded staff and admin were not modified (only last_login).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run `cd /app/backend && REACT_APP_BACKEND_URL=... pytest tests/test_membership_heads.py -n 0` (shared module state, so run it serially). Each run creates 8 users. Login for heads uses portal + institution_code + employee_id + password; members use portal + identifier(email) + password. Nav testid is nav-membership. Pending requests still waiting: test_fo_aic_589047 (AIC) and test_uib_954443 (GKB)."
+}

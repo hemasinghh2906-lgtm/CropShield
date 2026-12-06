@@ -101,6 +101,8 @@ async def login(body: LoginIn, request: Request):
         raise HTTPException(401, "Invalid credentials. Please check your details and try again.")
     if user.get("status") == "pending":
         raise HTTPException(403, "Your account is awaiting administrator approval. You can log in once it is approved.")
+    if user.get("status") == "suspended":
+        raise HTTPException(403, "Your account has been suspended. Please contact the administrator.")
     if user.get("status") == "rejected":
         raise HTTPException(403, "Your account request was not approved. Please contact the administrator.")
     await db.login_attempts.update_one({"identifier": ident}, {"$set": {"count": 0}})

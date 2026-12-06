@@ -49,7 +49,6 @@ async def register(body: RegisterIn):
     name, email = body.full_name.strip(), body.email.strip().lower()
     mobile = re.sub(r"[\s-]", "", body.mobile)
     mobile = re.sub(r"^(\+91|91|0)(?=\d{10}$)", "", mobile)
-    org = re.sub(r"\s+", " ", (body.organization or "").strip())
     if body.account_type not in ACCOUNT_TYPES:
         raise HTTPException(400, "Please choose a valid account type.")
     if len(name) < 2:
@@ -126,7 +125,7 @@ async def approve_user(uid: str, body: ApproveIn, admin=Depends(require("super_a
     await db.institutions.update_one({"id": inst["id"]}, {"$set": {"verified": True}})
     await db.users.update_one({"id": uid}, {"$set": {"membership_status": "verified", "institution_id": inst["id"], "department": (body.department or "").strip() or None,
                                                      "employee_id": user.get("employee_id") or await _unique("users", "employee_id", "EMP"), "approved_by": admin["id"], "approved_at": now_iso()}})
-    await db.membership_requests.update_many({"user_id": uid, "status": "pending"}, {"$set": {"status": "approved", "decided_by": admin["id"], "decided_at": now_iso()}, "$push": {"history": {"action": "approved", "by": admin["id"], "at": now_iso(), "via": "super_admin"}}})
+    await db.membership_requests.update_many({"user_id": uid, "status": "pending"}, {"$set": {"status": "approved", "institution_id": inst["id"], "decided_by": admin["id"], "decided_at": now_iso()}, "$push": {"history": {"action": "approved", "by": admin["id"], "at": now_iso(), "via": "super_admin"}}})
     await audit(admin, "approve_user", "user", uid, inst["code"])
     return {"approved": True}
 

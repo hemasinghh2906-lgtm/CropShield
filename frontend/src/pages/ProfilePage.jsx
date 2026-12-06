@@ -61,7 +61,7 @@ export default function ProfilePage() {
       </header>
       <main className="mx-auto max-w-4xl space-y-5 p-4 md:p-8">
         {blocked && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" data-testid="profile-membership-banner">
-          Your account is active, but institutional data stays locked until an administrator verifies your membership{p.requested_institution ? ` of ${p.requested_institution.name} (${p.requested_institution.code})` : ""}. Status: <b>{memLabel}</b>.</div>}
+          Your account is active, but institutional data stays locked until the Institution Head{p.requested_institution ? ` of ${p.requested_institution.name} (${p.requested_institution.code})` : ""} verifies your membership. Status: <b>{memLabel}</b>.{p.rejection_reason ? <> Reason given: <b>{p.rejection_reason}</b></> : null}</div>}
         <Card title={p.name || "Profile"} subtitle={p.designation} testid="profile-summary" action={<span className={`rounded-full px-3 py-1 text-xs font-bold ${memCls}`} data-testid="profile-membership-badge">{memLabel}</span>}>
           <div className="flex flex-col gap-5 sm:flex-row">
             <div className="flex flex-col items-center gap-2">

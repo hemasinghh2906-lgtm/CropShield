@@ -114,8 +114,8 @@ async def suspend(rid: str, body: DecisionIn, head=Depends(head_only)):
 async def reactivate(rid: str, head=Depends(head_only)):
     r = await _req(rid, head, "suspended")
     ev = {"action": "reactivated", "by": head["id"], "at": now_iso(), "reason": None}
-    await db.membership_requests.update_one({"id": rid}, {"$set": {"status": "approved"}, "$push": {"history": ev}})
-    await db.users.update_one({"id": r["user_id"]}, {"$set": {"institution_id": head["institution_id"], "membership_status": "verified"}})
+    await db.membership_requests.update_one({"id": rid}, {"$set": {"status": "approved", "reason": None}, "$push": {"history": ev}})
+    await db.users.update_one({"id": r["user_id"]}, {"$set": {"institution_id": head["institution_id"], "membership_status": "verified", "rejection_reason": None}})
     await audit(head, "membership_reactivate", "user", r["user_id"], rid)
     return {"reactivated": True}
 
@@ -127,6 +127,19 @@ async def admin_suspend(uid: str, body: DecisionIn, admin=Depends(get_user)):
     u = await db.users.find_one({"id": uid}, NOPID)
     if not u or u["role"] == "super_admin":
         raise HTTPException(404, "User not found")
+    if u.get("is_institution_head"):
+        raise HTTPException(403, "Institution Heads are permanent and cannot be suspended")
     await db.users.update_one({"id": uid}, {"$set": {"status": "suspended", "suspended_by": admin["id"], "suspension_reason": body.reason}})
     await audit(admin, "admin_suspend_user", "user", uid, body.reason or "")
     return {"suspended": True}
+
+
+@router.post("/admin/users/{uid}/unsuspend")
+async def admin_unsuspend(uid: str, admin=Depends(get_user)):
+    if admin["role"] != "super_admin":
+        raise HTTPException(403, "Super Admin only")
+    res = await db.users.update_one({"id": uid, "status": "suspended"}, {"$set": {"status": "active"}})
+    if not res.matched_count:
+        raise HTTPException(404, "No suspended user found")
+    await audit(admin, "admin_unsuspend_user", "user", uid)
+    return {"unsuspended": True}

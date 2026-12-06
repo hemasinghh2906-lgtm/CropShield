@@ -17,7 +17,7 @@ export default function MembershipPage() {
   const [dept, setDept] = useState({});
   const [err, setErr] = useState("");
   const load = useCallback(() => api.get("/membership/requests").then((r) => { setRows(r.data); setErr(""); }).catch((e) => setErr(errMsg(e))), []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (user?.is_institution_head) load(); }, [load, user]);
   const act = async (r, kind) => {
     try {
       await api.post(`/membership/requests/${r.id}/${kind}`, { reason: note[r.id] || null, department: dept[r.id] || null });
