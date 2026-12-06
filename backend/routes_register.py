@@ -80,6 +80,11 @@ async def pending_users(admin=Depends(require("super_admin"))):
     return rows
 
 
+@router.get("/admin/institutions")
+async def admin_institutions(admin=Depends(require("super_admin"))):
+    return await db.institutions.find({}, {"_id": 0, "id": 1, "code": 1, "name": 1, "type": 1}).sort("code", 1).to_list(200)
+
+
 @router.post("/admin/users/{uid}/approve")
 async def approve_user(uid: str, body: ApproveIn, admin=Depends(require("super_admin"))):
     user = await db.users.find_one({"id": uid, "status": "pending"}, NOPID)

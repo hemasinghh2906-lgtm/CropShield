@@ -6,6 +6,7 @@ import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
 import PilotFarmers from "@/pages/PilotFarmers";
+import AdminPage from "@/pages/AdminPage";
 import Shell from "@/components/Shell";
 import NotifyCenter from "@/components/NotifyCenter";
 import { PageHeader } from "@/components/kit";
@@ -28,6 +29,13 @@ function Guard({ role }) {
   return <Shell role={role} />;
 }
 
+function AdminGuard() {
+  const { user } = useAuth();
+  if (!user) return <Navigate to="/login/admin" replace />;
+  if (user.role !== "super_admin") return <Navigate to="/" replace />;
+  return <AdminPage />;
+}
+
 const Notif = ({ role, alertsUrl }) => (
   <div><PageHeader title="Notifications" subtitle="Farmer communication centre · SMS and prerecorded Hindi / Marathi voice calls" /><NotifyCenter role={role} alertsUrl={alertsUrl} /></div>
 );
@@ -41,6 +49,7 @@ export default function App() {
             <Route path="/" element={<Landing />} />
             <Route path="/login/:portal" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/admin" element={<AdminGuard />} />
             <Route path="/insurance" element={<Guard role="insurance" />}>
               <Route index element={<InsOverview />} />
               <Route path="farmers" element={<InsFarmers />} />

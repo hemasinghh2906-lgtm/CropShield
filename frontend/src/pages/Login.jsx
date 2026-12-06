@@ -14,6 +14,7 @@ const CFG = {
   insurance: { emoji: "🛡️", title: "Insurance Employee Login", tag: "Claims · Monitoring · Payments", accent: "#133E2B", img: "/img/fields.jpg", inst: "Institution ID", ph: "e.g. AIC-MAHA-089", home: "/insurance" },
   bank: { emoji: "🏦", title: "Bank Employee Login", tag: "Agricultural lending desk", accent: "#1565C0", img: "/img/road.jpg", inst: "Bank Institution ID", ph: "e.g. GKB-NSK-01", home: "/bank" },
   government: { emoji: "⚖️", title: "Government Employee Login", tag: "Agriculture & revenue department", accent: "#8A5A12", img: "/img/hero.jpg", inst: "Department ID", ph: "e.g. MAHA-AGRI-DEPT-07", home: "/gov" },
+  admin: { emoji: "🔐", title: "Administrator Login", tag: "Account approvals · Settings", accent: "#133E2B", img: "/img/hero.jpg", home: "/admin" },
   farmer: { emoji: "👨‍🌾", title: "किसान / शेतकरी Login", tag: "Farmer Portal", accent: "#2E7D32", img: "/img/fields.jpg", home: "/farmer" },
 };
 const FT = {
@@ -68,7 +69,7 @@ export default function Login() {
   const [err, setErr] = useState(sp.get("expired") ? "Your session expired. Please log in again." : "");
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
-  const [emailMode, setEmailMode] = useState(false);
+  const [emailMode, setEmailMode] = useState(portal === "admin");
   if (!c) return <div className="p-10">Unknown portal. <Link to="/" className="underline">Back</Link></div>;
   const farmer = portal === "farmer";
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -127,11 +128,11 @@ export default function Login() {
             <Field label={L("id")}><input data-testid="login-identifier-input" className={`${inputCls} text-base`} value={form.identifier} onChange={set("identifier")} placeholder="FRM-NSK-0001 / 98XXXXXXXX" /></Field>
           ) : (
             <>
-              <div className="flex rounded-xl bg-[#F4F6F5] p-1 text-sm font-semibold">
+              {portal !== "admin" && <div className="flex rounded-xl bg-[#F4F6F5] p-1 text-sm font-semibold">
                 {[[false, "Institution ID"], [true, "Email / Mobile"]].map(([m, l]) => (
                   <button type="button" key={String(m)} data-testid={`login-id-mode-${m ? "email" : "institution"}`} onClick={() => setEmailMode(m)} className={`flex-1 rounded-lg py-2 ${emailMode === m ? "bg-white shadow" : "text-[#5C6B62]"}`}>{l}</button>
                 ))}
-              </div>
+              </div>}
               {emailMode ? (
                 <Field label="Email or registered mobile"><input data-testid="login-identifier-input" className={inputCls} value={form.identifier} onChange={set("identifier")} placeholder="name@example.com / 98XXXXXXXX" /></Field>
               ) : (<>
@@ -161,8 +162,8 @@ export default function Login() {
           <button type="submit" disabled={busy} data-testid="login-submit-button" className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-base font-semibold text-white transition-[filter,transform] hover:brightness-110 active:scale-[0.99] disabled:opacity-60" style={{ background: c.accent }}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />} {L("login")}
           </button>
-          {!farmer || !otpMode ? <button type="button" onClick={() => setForgot(true)} className="w-full text-center text-sm font-semibold text-[#4E8D68] hover:underline" data-testid="forgot-password-link">Forgot password?</button> : null}
-          <p className="text-center text-sm text-[#5C6B62]">Don&apos;t have an account? <Link to={`/register?portal=${portal}`} data-testid="login-register-link" className="font-semibold text-[#133E2B] hover:underline">Create Account</Link></p>
+          {portal !== "admin" && (!farmer || !otpMode) ? <button type="button" onClick={() => setForgot(true)} className="w-full text-center text-sm font-semibold text-[#4E8D68] hover:underline" data-testid="forgot-password-link">Forgot password?</button> : null}
+          {portal !== "admin" && <p className="text-center text-sm text-[#5C6B62]">Don&apos;t have an account? <Link to={`/register?portal=${portal}`} data-testid="login-register-link" className="font-semibold text-[#133E2B] hover:underline">Create Account</Link></p>}
         </motion.form>
       </div>
       <Forgot open={forgot} setOpen={setForgot} portal={portal} form={form} />
