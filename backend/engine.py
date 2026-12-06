@@ -19,22 +19,23 @@ CROP_PEAK_NDVI = {"Sugarcane": 0.85, "Rice": 0.82, "Maize": 0.8, "Wheat": 0.78, 
 
 
 class EarthEngineConnector:
-    """Real Google Earth Engine connector. Activates when GEE_SERVICE_ACCOUNT and GEE_PRIVATE_KEY_JSON are set."""
+    """Real Google Earth Engine connector. Activates when GEE_PROJECT_ID, GEE_SERVICE_ACCOUNT and GEE_PRIVATE_KEY are set."""
 
     def __init__(self):
+        self.project = os.environ.get("GEE_PROJECT_ID")
         self.account = os.environ.get("GEE_SERVICE_ACCOUNT")
-        self.key_json = os.environ.get("GEE_PRIVATE_KEY_JSON")
+        self.key_json = os.environ.get("GEE_PRIVATE_KEY")
         self._ready = False
 
     @property
     def configured(self) -> bool:
-        return bool(self.account and self.key_json)
+        return bool(self.project and self.account and self.key_json)
 
     def _init(self):
         if self._ready:
             return
         import ee  # installed when credentials are supplied: pip install earthengine-api
-        ee.Initialize(ee.ServiceAccountCredentials(self.account, key_data=self.key_json))
+        ee.Initialize(ee.ServiceAccountCredentials(self.account, key_data=self.key_json), project=self.project)
         self._ready = True
 
     def fetch_observations(self, geojson: dict, start: str, end: str) -> list:

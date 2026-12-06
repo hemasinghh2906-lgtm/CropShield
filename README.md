@@ -8,7 +8,7 @@ Four portals (Insurance, Bank, Government, Farmer) on one shared farm registry f
 - **PostGIS migration target:** `backend/db/postgis_schema.sql` (all entities incl. spatial indexes + row-level security). Run with `docker compose --profile postgis up`.
 - **AI:** explainable rule-based crop-health engine (`backend/engine.py`) + optional Claude Sonnet 5.5 narrative summaries (Emergent LLM key).
 - **Weather:** live Open-Meteo (30-day observed + 4-day forecast, soil moisture). Seasonal normals are labelled demo records (CHIRPS-ready).
-- **Satellite:** `EarthEngineConnector` (Sentinel-2 `COPERNICUS/S2_SR_HARMONIZED` with SCL cloud mask + NDVI/NDWI, Sentinel-1 `COPERNICUS/S1_GRD` VV/VH, Landsat 8/9). Activates when `GEE_SERVICE_ACCOUNT` and `GEE_PRIVATE_KEY_JSON` are set (`pip install earthengine-api`). Until then **demonstration mode**: observation values are synthetic and labelled; image backdrops are the real EOX Sentinel-2 cloudless 2020 mosaic (not date-specific).
+- **Satellite:** `EarthEngineConnector` (Sentinel-2 `COPERNICUS/S2_SR_HARMONIZED` with SCL cloud mask + NDVI/NDWI, Sentinel-1 `COPERNICUS/S1_GRD` VV/VH, Landsat 8/9). Activates when `GEE_PROJECT_ID`, `GEE_SERVICE_ACCOUNT` and `GEE_PRIVATE_KEY` are set (`pip install earthengine-api`). Until then **demonstration mode**: observation values are synthetic and labelled; image backdrops are the real EOX Sentinel-2 cloudless 2020 mosaic (not date-specific).
 
 > The requested Vite/TypeScript/PostgreSQL stack is not available on this hosting platform; the app runs on React (JS) + FastAPI + MongoDB with the PostGIS schema supplied for migration.
 
