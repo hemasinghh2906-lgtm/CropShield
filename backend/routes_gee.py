@@ -374,7 +374,10 @@ async def run_analysis(farm: dict, user: dict) -> dict:
         last, prev = s2[-1], s2[:-1][-5:]
         base = sum(p["ndvi"] for p in prev) / len(prev)
         dec = (base - last["ndvi"]) / base * 100 if base > 0 else 0
-        ev, score, flags = [f"Latest usable Sentinel-2 NDVI {last['ndvi']:.3f} on {last['d']} vs mean {base:.3f} of previous {len(prev)} usable acquisitions ({dec:+.1f}% change)."], 0, []
+        ev, score, flags = [f"Latest usable Sentinel-2 NDVI {last['ndvi']:.3f} on {last['d']} vs mean {base:.3f} of previous {len(prev)} usable acquisitions ({-dec:+.1f}% change)."], 0, []
+        if base < 0.25:
+            ev.append(f"Baseline NDVI {base:.3f} is very low (bare/fallow land or no active crop), so vegetation-decline flags are not applied.")
+            dec = 0
         if dec >= 30: score += 2; flags.append("Marked vegetation decline")
         elif dec >= 15: score += 1; flags.append("Moderate vegetation decline")
         radar = None
@@ -384,7 +387,8 @@ async def run_analysis(farm: dict, user: dict) -> dict:
             ev.append(f"Sentinel-1 VV {radar['latest_vv_db']} dB on {lv['d']} vs median {radar['median_previous_vv_db']} dB ({radar['delta_vv_db']:+.2f} dB).")
             if lv["vv"] < -18 or lv["vv"] - pv <= -3: score += 1; flags.append("Radar backscatter drop consistent with possible surface water")
         rain = None
-        if wx_ok and w["chirps"].get("deviation_pct") is not None:
+        stale = bool(wx_ok and w["chirps"].get("window_end") and (date.fromisoformat(last["d"]) - date.fromisoformat(w["chirps"]["window_end"])).days > 30)
+        if wx_ok and w["chirps"].get("deviation_pct") is not None and not stale:
             rain = w["chirps"]["deviation_pct"]
             ev.append(f"CHIRPS observed rainfall {w['chirps']['rain_mm']} mm in 90 days to {w['chirps']['window_end']} vs 5-year same-window mean {w['chirps']['baseline_mm_5yr_same_window']} mm ({rain:+.1f}%).")
             sm = w["era5_land"].get("soil_moisture_deviation_pct")
@@ -392,6 +396,8 @@ async def run_analysis(farm: dict, user: dict) -> dict:
                 ev.append(f"ERA5-Land reanalysis soil moisture {w['era5_land']['soil_moisture_m3m3']} m3/m3 ({sm:+.1f}% vs 5-year mean), mean daily max {w['era5_land']['tmax_mean_c']} C.")
             if rain <= -25 and (dec >= 10 or (sm is not None and sm <= -15)): score += 1; flags.append("Possible drought stress (rainfall deficit with vegetation/soil-moisture decline)")
             if rain >= 40 and dec >= 10: score += 1; flags.append("Possible excess-water stress (rainfall surplus with vegetation decline)")
+        if stale:
+            ev.append(f"CHIRPS rainfall ends {w['chirps']['window_end']} (more than 30 days before the latest NDVI), so rainfall-based flags were not applied.")
         series = [{"date": x["d"], "ndvi": round(x["ndvi"], 3)} for x in s2]
         conf = min(85, 40 + min(len(s2), 10) * 4 + (8 if len(s1) >= 3 else 0) + (8 if rain is not None else 0))
         risk = "High" if score >= 3 else "Moderate" if score >= 1 else "Low"

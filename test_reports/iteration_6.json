@@ -1,0 +1,40 @@
+{
+  "summary": "Tested boundary types, recorded-area difference, CHIRPS/ERA5 weather, the rule-based AI analysis, RBAC and the UI, using the labelled workflow test record PLT-019509 / PLT-FARM-073ef9. Backend: 17/17 pytest tests passed (tests/test_gee_ai_analysis.py). Covered: 400 for official/authorized boundaries without a source_reference (blank text too) and for an unknown boundary_type; area_discrepancy_pct is correct and listed with boundary_type_label, recorded_area_ha and source_reference. Weather returns real CHIRPS values (320.3 mm over 90 days to 2026-09-30, 5-yr mean 531.3, -39.7%) and ERA5-Land values (soil moisture 0.242, Tmax 29.8 C, kind 'Reanalysis ... not a forecast'). The second call comes back 'cached'. The analysis returns Moderate risk, confidence 85, 4 evidence lines quoting real measured values and dates, an NDVI series of 58 points, radar, weather, limitations (crop loss / ownership / insurance eligibility), the recommendation and the 4 dataset sources. GET returns the last stored analysis, farm.health shows 'Moderate Stress', and government can POST. Other insurer, bank and farmer get 403 on all 3 endpoints, the farmer also gets 403 on POST for their own farm, unauthenticated gets 401, and gee/status reports authenticated true. UI on insurance /insurance/pilot: the test row opens the REAL PILOT FARM workspace. Re-run analysis shows the risk badge, evidence, the CHIRPS/ERA5 box and limitations, with no errors. The farm card subtitle shows 'recorded 1 ha, difference -6% · Authorized imported boundary'. The 3 boundary form fields and 4 type options are present. /gov/pilot shows the analysis and the run button. Regression: /insurance/satellite FARM-NSK-0001 still shows the genuine (cached) panel plus the demo gallery. Cleanup: PLT-019509 deleted and GET /api/pilot/farmers is []. The TEST farmer created by pytest was deleted in teardown.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/farms/{id}/ai-analysis", "issue": "The NDVI evidence sign is wrong. run_analysis builds the text with dec = (base-latest)/base, so a decline appears as '(+12.9% change)' even though NDVI fell from 0.208 to 0.181. ndvi.change_pct is correct (-12.9). Fix: format -dec in the evidence f-string (routes_gee.py line ~377), or reword it as '12.9% decline'."},
+      {"endpoint": "POST /api/farms/{id}/ai-analysis", "issue": "Logic concern: the 'Possible drought stress' flag fired (making risk Moderate) from CHIRPS data that ends 2026-09-30, 65 days before the latest NDVI. The NDVI drop it used was 12.9% on a very low NDVI baseline (0.21, which suggests bare or fallow land). The lag is disclosed in the limitations, but the score still uses the stale rainfall. Suggestion: skip or discount CHIRPS-based flags when lag > ~30 days, and do not flag a vegetation decline when baseline NDVI < ~0.25 (no active crop)."},
+      {"endpoint": "DELETE /api/pilot/farmers/{fid}", "issue": "The consent-withdrawal erasure does not remove ai_analyses (which contain farmer_id and survey_no), gee_weather or gee_history_cache for the farmer's farms. After deleting PLT-019509, 4 ai_analyses, 1 gee_weather and 1 gee_history_cache rows were left behind. I removed them manually by farm_id. Add these collections to the delete cascade in routes_pilot.delete_pilot."},
+      {"endpoint": "POST /api/pilot/farmers/{id}/farm", "issue": "recorded_area_ha is not validated. A value of 0 or a negative number is accepted (a negative value gives a meaningless area_discrepancy_pct, and 0 silently gives None). Add gt=0 to the Pydantic field."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Pilot Farmers boundary card", "issues": ["The boundary-type select in the 3-column grid cuts off its text ('Farmer-provided bounc…'). The source-reference placeholder is also cut off."]},
+      {"screen": "GeeAnalysis NDVI chart", "issues": ["The X axis is categorical, so the monsoon gap (2026-06-17 to 2026-10-05) looks like adjacent points. Consider a time-scaled axis."]},
+      {"screen": "Pilot register / GEE observation", "issues": ["The date inputs use the browser's native date picker rather than the shadcn calendar."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_gee_ai_analysis.py", "/app/test_reports/pytest/pytest_gee_ai.xml"],
+  "action_items": [
+    "Fix the NDVI evidence sign in run_analysis (a decline currently reads '+12.9% change').",
+    "Add ai_analyses, gee_weather and gee_history_cache to the delete_pilot erasure cascade.",
+    "Consider ignoring CHIRPS-driven flags when rainfall data lags NDVI by >30 days, and skipping the vegetation-decline flag on a near-bare-soil baseline.",
+    "Validate recorded_area_ha > 0.",
+    "Widen or stack the boundary-type select so labels are not cut off."
+  ],
+  "critical_code_review_comments": [
+    "routes_gee.run_analysis: the evidence string sign is inverted (see above). The 'lim' list is mutated after being assigned into 'a'. That works because both refer to the same list, but it is fragile.",
+    "The gee-weather endpoint has no way to force a refresh (weather_data has a refresh param that is not exposed). Fine for now.",
+    "routes_gee.py is 418 lines and mixes observation, history, weather and analysis. Consider splitting it before it passes 700 lines."
+  ],
+  "updated_files": ["/app/backend/tests/test_gee_ai_analysis.py"],
+  "success_rate": {"backend": "100% (17/17); 4 minor logic/validation issues", "frontend": "100% of requested flows"},
+  "seed_data_creation": "None kept. The pytest run creates one TEST_Boundary Check farmer and deletes it in teardown. PLT-019509 was deleted at the end, along with its orphaned ai_analyses, gee_weather and gee_history_cache rows. GET /api/pilot/farmers is now [].",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Credentials: insurance AIC-MAHA-089/INS-4402/Insure@123; other insurer KSG-MAHA-021/INS-7710/Insure@123; bank GKB-NSK-01/BNK-8812/Bank@123; gov MAHA-AGRI-DEPT-07/GOV-204/Gov@123; farmer FRM-NSK-0001/Farmer@123. test_gee_ai_analysis.py expects the PLT-019509 / PLT-FARM-073ef9 record to exist (it is deleted now). Recreate a labelled test record with an authorized_import boundary and recorded_area_ha 1.0, or update the FARMER/FARM constants. Run with -n 0. The weather and history caches are daily, so repeat runs are fast."
+}

@@ -265,7 +265,8 @@ async def delete_pilot(fid: str, user=Depends(WRITE)):
     f = await _get_farmer(fid, user)
     farms = [x["id"] for x in await find("farms", {"farmer_id": fid})]
     await db.farms.delete_many({"farmer_id": fid})
-    await db.gee_observations.delete_many({"farm_id": {"$in": farms}})
+    for coll in ("gee_observations", "gee_weather", "gee_history_cache", "ai_analyses", "farm_health_history"):
+        await db[coll].delete_many({"farm_id": {"$in": farms}})
     await db.satellite_observations.delete_many({"farm_id": {"$in": farms}})
     await db.monitoring_schedules.delete_many({"farm_id": {"$in": farms}})
     await db.users.update_many({"farmer_id": fid}, {"$set": {"farmer_id": None}})
