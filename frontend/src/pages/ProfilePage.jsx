@@ -17,17 +17,17 @@ const Row = ({ k, v, id }) => (
 );
 
 export default function ProfilePage() {
-  const { user, logout } = useAuth();
+  const { logout, refreshUser } = useAuth();
   const nav = useNavigate();
   const [p, setP] = useState(null);
   const [f, setF] = useState({ name: "", mobile: "" });
   const [pw, setPw] = useState({ current_password: "", new_password: "", confirm: "" });
   const file = useRef();
-  const load = () => api.get("/profile").then((r) => { setP(r.data); setF({ name: r.data.name || "", mobile: r.data.mobile || "" }); }).catch((e) => toast.error(errMsg(e)));
+  const load = () => api.get("/profile").then((r) => { setP(r.data); setF({ name: r.data.name || "", mobile: r.data.mobile || "" }); refreshUser().catch(() => {}); }).catch((e) => toast.error(errMsg(e)));
   useEffect(() => { load(); }, []);
   const save = async (e) => {
     e.preventDefault();
-    try { const { data } = await api.patch("/profile", f); setP(data); toast.success("Profile updated"); const u = JSON.parse(localStorage.getItem("cs_user") || "{}"); localStorage.setItem("cs_user", JSON.stringify({ ...u, name: data.name })); }
+    try { const { data } = await api.patch("/profile", f); setP(data); toast.success("Profile updated"); refreshUser().catch(() => {}); }
     catch (ex) { toast.error(errMsg(ex)); }
   };
   const photo = (e) => {

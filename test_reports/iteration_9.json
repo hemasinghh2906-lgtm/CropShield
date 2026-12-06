@@ -1,0 +1,41 @@
+{
+  "summary": "Iteration 9: CropShield auth upgrade (instant registration with generated IDs, membership gating, admin approval, profile page). Backend: new pytest suite of 23 tests, all passing (register all 5 types, generated USR/FRM-REG/EMP/INS/BNK/GOV IDs, case-insensitive institution reuse, separate BNK for the same name, org required, duplicate email/mobile 409, pending users get 403 on insurance/bank/gov endpoints, farmer gets 403 on insurance, seeded insurance/bank/gov/farmer logins still work, approval with type mismatch returns 400, approve with department, reject, admin profile stats and activity, profile PATCH/photo/password validation). Frontend (Playwright, desktop and 390px mobile): farmer register, success card, login, /profile, edit, photo upload/persist/remove, sidebar, back; insurance register with no org gives an error; same org with different case reuses the INS code; bank gets a separate BNK code; helpline dialog shows for farmer/insurance and not for bank; a pending login lands on /profile with the banner; /insurance redirects to /profile; admin pre-selects the requested institution, approves with 'Claims' and rejects; an approved user reaches /insurance with no API errors and the profile shows institution, code, department and the verified badge; password change errors and success; old password fails and new one works; rejected badge; admin profile card; seeded AIC-MAHA-089 profile; mobile layout has no horizontal overflow. Every requested flow works. Only minor UX and consistency issues remain.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/notifications (routes_compat.py)", "issue": "Uses get_user and calls notify.history(user) directly, which bypasses the SENDERS require(). A pending institutional user (institution_id null) gets 200 [] instead of 403, and the query runs with institution_id=None. Super admin would hit the same path. It should go through require() or return 403 when institution_id is missing."},
+      {"endpoint": "PATCH /api/profile", "issue": "A farmer's name/mobile change updates only db.users, not db.farmers. The farmer dashboard greeting ('नमस्ते, <old name>') and farmer records keep the old name and mobile."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ProfilePage save()", "issue": "After a name change, only localStorage cs_user is updated, not the AuthProvider state. The sidebar and top-bar name stay stale until a full reload. (The test reloaded the page, so the sidebar then showed the new name.)", "selector": "[data-testid='sidebar-profile']", "priority": "LOW"},
+      {"component": "Guard / ProfilePage after approval", "issue": "If a user is approved while logged in, the profile shows the verified badge and the back link, but cs_user.institution_id in localStorage is still null. Clicking Dashboard bounces back to /profile until the user logs in again. Suggest refreshing cs_user from /api/auth/me (or the profile response) when the profile loads.", "selector": "[data-testid='profile-back-link']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/profile (rejected user)", "issues": ["The banner still says 'stays locked until an administrator verifies your membership', and the institution row says '(not yet verified)' even though membership was rejected and that institution is now verified because another user was approved. Use rejection-specific wording."]},
+      {"screen": "/profile (super admin)", "issues": ["The badge shows 'Individual account' for the Super Admin, which is odd; show 'Super Admin' or hide it.", "Recent activity shows raw action keys (reject_user, approve_user) and does not say which user was approved or rejected."]},
+      {"screen": "/admin pending list", "issues": ["The user info column is narrow on desktop. Email, mobile, organisation and EMP id wrap awkwardly (e.g. 'Organ isation', 'EMP- A5C8CE01')."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_register_profile_membership.py", "/app/test_reports/pytest/iter9.xml"],
+  "action_items": [
+    "Sync AuthProvider user state (and institution_id) from the /profile response or /api/auth/me, so the name updates in the sidebar and an approved user can open the dashboard without logging in again",
+    "Protect GET /api/notifications for institutional roles with an institution_id check (return 403 when membership is not verified)",
+    "Also update db.farmers name/mobile when a farmer edits their profile",
+    "Add rejection-specific banner and institution text on /profile; fix the Super Admin badge; make the admin activity list readable"
+  ],
+  "critical_code_review_comments": [
+    "routes_register.register checks email/mobile uniqueness and then inserts. Is there a unique index on users.email/mobile? A race could otherwise create duplicates, because the except branch assumes any failure means a duplicate email.",
+    "When the institution insert fails, register catches a bare Exception. If the refetch then returns None, inst['name'] raises a 500.",
+    "Rejected users can never re-apply. No re-request flow exists, and the admin cannot undo a rejection.",
+    "Approving a user also sets the self-registered institution to verified=True, with no separate admin step to verify the institution."
+  ],
+  "updated_files": ["/app/backend/tests/test_register_profile_membership.py"],
+  "success_rate": {"backend": "100% (23/23)", "frontend": "~95% (all requested flows pass; minor UX issues)"},
+  "seed_data_creation": "Test users created (no delete API; please clean up by email): test_farmer_587675@example.com (password changed to NewPass123), test_ins1_587675@example.com (approved INS-DF28CC, Claims), test_ins2_587675@example.com (rejected), test_fo_587675@example.com, test_bank_587675@example.com, test_gov_587675@example.com, test_noorg_* (none created, 400), test_uifarmer_587725@example.com, test_uiins1_587760@example.com (approved INS-43D6D3 Claims, password now NewPass123), test_uiins2_587760@example.com (rejected), test_uibank_587760@example.com, test_uigov_587901@example.com. Matching farmers records were created with ids FRM-REG-* for the two farmers. Institutions created: INS-DF28CC 'TEST_Auto Insurers 587675 Ltd' (now verified), BNK-FCF450, GOV-4C006B 'TEST_Agri Dept 587675', INS-43D6D3 'TEST_UI Insurers 587760 Ltd' (now verified), BNK-A8B5FC, GOV-BACD56 'TEST_UI Gov Dept 587901'. Seeded institutions and users were not modified (only last_login updated by logins).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the suite with `pytest tests/test_register_profile_membership.py -n 0` (it uses shared module state, so run it serially). Seeded logins: insurance AIC-MAHA-089/INS-4402/Insure@123, bank GKB-NSK-01/BNK-8812/Bank@123, gov MAHA-AGRI-DEPT-07/GOV-204/Gov@123, farmer FRM-NSK-0001/Farmer@123, admin admin@cropshield.demo/Admin@12345 (portal admin). hemasinghh2906@gmail.com is status active with membership pending. auto1/auto2@test.com are still pending."
+}

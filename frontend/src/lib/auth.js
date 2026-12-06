@@ -19,13 +19,19 @@ export function AuthProvider({ children }) {
     setUser(data.user);
     return data.user;
   };
+  const refreshUser = async () => {
+    const { data } = await api.get("/auth/me");
+    localStorage.setItem("cs_user", JSON.stringify(data));
+    setUser(data);
+    return data;
+  };
   const logout = async () => {
     try { await api.post("/auth/logout"); } catch { /* session may already be expired */ }
     localStorage.removeItem("cs_token");
     localStorage.removeItem("cs_user");
     setUser(null);
   };
-  return <AuthCtx.Provider value={{ user, login, logout }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ user, login, logout, refreshUser }}>{children}</AuthCtx.Provider>;
 }
 
 export const useAuth = () => useContext(AuthCtx);

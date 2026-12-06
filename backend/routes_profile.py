@@ -72,6 +72,8 @@ async def update_profile(body: ProfileIn, user=Depends(get_user)):
     if not changes:
         raise HTTPException(400, "Nothing to update")
     await db.users.update_one({"id": user["id"]}, {"$set": changes})
+    if user["role"] == "farmer" and user.get("farmer_id"):
+        await db.farmers.update_one({"id": user["farmer_id"]}, {"$set": changes})
     await audit(user, "profile_update", "user", user["id"], ", ".join(changes))
     return await get_profile(user)
 

@@ -52,3 +52,8 @@ GEE connection, telephony provider, scheduled monitoring cron.
 - gee-history (S2 NDVI + S1 VV/VH) endpoint; frontend /insurance/pilot, /gov/pilot (PilotFarmers.jsx), pilot-only workspace (genuine EE only), DEMO DATA / REAL PILOT tags + filter on Satellite Monitoring.
 - No real farmer data has been loaded yet — awaiting user-provided consented farmer + boundary. Test records were deleted.
 - Backlog: update farm.health from genuine NDVI; Latest NDVI column refresh; bank pilot view; real land-record integration.
+
+## Iteration 6 (2026-12-06) — Instant accounts, profiles, admin approvals, helpline
+- Registration creates account instantly (USR-/FRM-REG-/EMP- ids; institution INS-/BNK-/GOV- auto-created, deduped by type+name). Institutional access gated by membership_status (pending/verified/rejected) + institution_id in core.require(); admin verifies at /admin (also helpline settings).
+- Profile: /profile (GET/PATCH /api/profile, photo, password), admin profile section with activity.
+- Helpline vCard (routes_helpline.py), admin login /login/admin.

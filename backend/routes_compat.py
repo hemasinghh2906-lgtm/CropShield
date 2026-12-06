@@ -113,6 +113,8 @@ async def notifications(user=Depends(get_user)):
     if user["role"] == "farmer":
         import routes_farmer
         return await routes_farmer.notifications(user)
+    if user["role"] not in ("insurance", "bank", "government") or not user.get("institution_id"):
+        raise HTTPException(403, "Institution membership has not been verified yet.")
     return await notify.history("", user)
 
 
