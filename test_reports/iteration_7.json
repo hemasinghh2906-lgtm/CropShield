@@ -1,0 +1,37 @@
+{
+  "summary": "Tested the Helpline Contact Saving feature end to end. Backend: 16/16 pytest tests pass (tests/test_helpline.py). Covered: with nothing configured, public returns configured:false and the vcard returns 404 'not been configured by an administrator yet'. PUT /api/admin/helpline returns 401 without a token and 403 for insurance. It returns 400 for number 'abc', a 5-digit number, a bad email, and a website without a scheme or using ftp://. A valid config persists and shows in public. The farmer vcard returns text/vcard with Content-Disposition attachment filename CropShield-Farmer-Support.vcf and the BEGIN/VERSION 3.0/FN/ORG/TEL/EMAIL/URL/END lines. The insurance vcard has FN CropShield Insurance Support. type=bank returns 400. Changing the number to +912298765432 changes the next vcard, and the number was then put back to +912212345678. Registration regression passed (duplicate email 409, bad mobile 400, password mismatch 400). UI, unconfigured (tested first): the farmer dashboard dialog shows 'has not been set by an administrator yet' and Save Contact is disabled. UI, configured: a new farmer registration shows the success card and the Welcome dialog (CropShield Farmer Support, number, email, website). Nothing downloaded before the click. Save Contact downloads CropShield-Farmer-Support.vcf with the correct content and shows helpline-success. Skip closes the dialog. Insurance Company registration on a 390x800 viewport shows the dialog (390x394, fits) and the download works. Field Officer registration shows the Insurance Support dialog and the download works. Bank and Government registrations show no dialog. Dashboards: the insurance and farmer sidebar 'Save Helpline Contact' opens a dialog without the Welcome text, and the download works. On mobile the hamburger drawer button opens the dialog and the download works. Logging in again (seeded farmer, the new farmer, insurance, bank, government) opens no dialog. Bank and gov sidebars have no button. UI registration errors (empty fields, mismatch, duplicate email) still display.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/helpline/vcard", "issue": "The 'site' query parameter is only checked against ^https?:// and goes into the URL: line unescaped. A value with CR/LF (e.g. site=https://x%0D%0ATEL:+1999) can inject extra vCard lines. It only applies when the admin website is not set, and it only affects the requester's own download, so the impact is low. Fix: require ^https?://\\S+$ or drop the param and use the env/admin website only."},
+      {"endpoint": "PUT /api/admin/helpline", "issue": "There is no admin UI. The number and email can only be changed through the API (the admin portal is API only). This is acceptable if intended, but the requirement 'admin can update number/email' has no screen."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "HelplineDialog on mobile (390px)", "issues": ["The dialog is edge to edge (x=0, width 390) with no side margin. Consider w-[calc(100%-2rem)] and rounded corners on mobile."]},
+      {"screen": "Farmer dashboard (Hindi/Marathi UI)", "issues": ["The 'Save Helpline Contact' sidebar button and all dialog text are English only, while the rest of the farmer sidebar uses t() translations."]},
+      {"screen": "Mobile drawer", "issues": ["Opening the helpline dialog from the hamburger drawer leaves the drawer open behind it. Consider closing the drawer (onNavigate) when the dialog opens."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_helpline.py", "/app/test_reports/pytest/pytest_helpline.xml"],
+  "action_items": [
+    "Tighten validation of the vcard 'site' param (no whitespace/CRLF) or remove it.",
+    "Optional: translate the helpline button and dialog for farmer languages, add mobile side margin to the dialog, close the mobile drawer when the dialog opens.",
+    "Optional: add an admin UI for the helpline settings if the admin portal gets a UI.",
+    "Remove the TEST helpline setting: db.app_settings {key:'helpline'} currently holds number +912212345678, email support@example.org, website https://cropshield.example.org."
+  ],
+  "critical_code_review_comments": [
+    "routes_helpline._config uses `d.get('email') or env`, so an admin cannot blank out email or website while HELPLINE_EMAIL/HELPLINE_WEBSITE env values exist (env is not set currently).",
+    "HelplineSave.saveContact prefers navigator.share on devices that support file sharing. That is good on mobile, but on desktop Chrome/Edge with share support it opens the OS share sheet instead of downloading. Acceptable.",
+    "Shell renders SideNav twice (fixed and mobile), so there are two HelplineDialog instances. Harmless because each has its own state."
+  ],
+  "updated_files": ["/app/backend/tests/test_helpline.py"],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "Created and then deleted 5 TEST users (users, the farmers doc FRM-REG-38d17d, login_logs): helpline_test_1796584239@test.com, helpline_test_insurance_1796584256@test.com, helpline_test_field_officer_1796584256@test.com, helpline_test_bank_1796584256@test.com, helpline_test_government_1796584256@test.com. No test users remain. The app_settings helpline TEST doc is left in place for the main agent or user to remove, along with 'update_helpline' audit rows from the admin PUT calls.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: cd /app/backend && REACT_APP_BACKEND_URL=... pytest tests/test_helpline.py -n 0 -p no:randomly. TestUnconfigured skips if the helpline is already configured. The suite leaves the helpline set to the TEST values. Farmer login UI: /login/farmer, login-mode-password, login-identifier-input. Insurance login: login-institution-input, login-employee-input."
+}

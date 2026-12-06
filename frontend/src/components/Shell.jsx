@@ -44,7 +44,7 @@ function SideNav({ role, onNavigate }) {
           </div>
         </div>
         {(role === "farmer" || role === "insurance") && (
-          <button data-testid="save-helpline-button" onClick={() => setHelp(true)} className="mb-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#4E8D68]/30 px-3 py-2 text-sm font-semibold text-emerald-50 transition-colors hover:bg-[#4E8D68]/50">
+          <button data-testid="save-helpline-button" onClick={() => { setHelp(true); onNavigate?.(); }} className="mb-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#4E8D68]/30 px-3 py-2 text-sm font-semibold text-emerald-50 transition-colors hover:bg-[#4E8D68]/50">
             <Headset className="h-4 w-4" /> Save Helpline Contact
           </button>
         )}

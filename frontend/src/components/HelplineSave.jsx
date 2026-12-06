@@ -28,7 +28,7 @@ export function HelplineDialog({ open, onClose, type = "farmer", welcome = false
   };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md" data-testid="helpline-dialog">
+      <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl" data-testid="helpline-dialog">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-display text-xl"><Headset className="h-5 w-5 text-[#133E2B]" />{welcome ? "Welcome to CropShield!" : "Save helpline contact"}</DialogTitle>
           <DialogDescription>{welcome ? "Save our official helpline number in your mobile contacts for future assistance." : "Keep the official CropShield helpline in your phone contacts."}</DialogDescription>

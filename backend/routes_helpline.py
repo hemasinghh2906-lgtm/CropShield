@@ -36,7 +36,7 @@ async def helpline_vcard(type: str = "farmer", site: str | None = None):
     if not c["number"]:
         raise HTTPException(404, "The CropShield helpline number has not been configured by an administrator yet")
     esc = lambda s: s.replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;").replace("\n", "\\n")
-    url = c["website"] or (site if site and re.match(r"^https?://", site) else None)
+    url = c["website"] or (site if site and re.fullmatch(r"https?://[^\s]+", site) else None)
     lines = ["BEGIN:VCARD", "VERSION:3.0", f"FN:{NAMES[type]}", f"N:{esc(NAMES[type])};;;;", "ORG:CropShield", f"TEL;TYPE=WORK,VOICE:{c['number']}"]
     if c["email"]:
         lines.append(f"EMAIL;TYPE=WORK:{c['email']}")
