@@ -1,0 +1,40 @@
+{
+  "summary": "Retested the HTTP 500 fix for POST /api/insurance/monitoring/{sid}/run. It is fixed: the endpoint returns 200 in live mode (Earth Engine), takes about 1.4s, and gives no 500 on any schedule for FARM-NSK-0001. Last genuine Sentinel-2 acquisition is 2026-12-04, so runs return new_acquisitions 0 with message 'No newer acquisition than 2026-12-04 (already recorded).' and category 'Severe Stress'. A second call within 60s returns duplicate_suppressed true with the same run and adds no second run. No duplicate observation was created: one genuine obs, image_id COPERNICUS/S2_SR_HARMONIZED/20261204T053219_..., ndvi 0.5092. Unknown schedule id -> 404, no auth -> 401/403, no key or service-account leakage. gee-observation regression -> 200. Login works. UI: clicking 'Run check now' shows the info toast plus the success toast 'Check complete (live): 0 new acquisitions, 0 usable · Severe Stress'. The table refreshes: Last check 06 Dec 2026, Next check 13 Dec 2026, Last result badge shown. The no-imagery (ocean) case could NOT be tested: POST /api/insurance/farms rejects it with 400 'Boundary must be within the Nashik demonstration region'. That means the 'NO RECENT DATA AVAILABLE' branch, the 422 invalid-polygon branch and the 503 Earth Engine error branch were not checked by running them, only by code review.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/insurance/monitoring/{sid}/run", "issue": "Duplicate suppression is not atomic. Two concurrent requests (reproduced with 2 parallel curls on schedule 63a09732) both returned 200 and both runs were stored (runs at 14:17:46.468 and 14:17:46.544). The image_id dedupe is also find_one-then-insert, and satellite_observations has no unique index on (farm_id, image_id). So concurrent runs that find a NEW image could insert duplicate observations, farm_health_history rows and possibly 2 damage alerts. The UI 'Run check now' button has no busy/disabled state, so a double-click can trigger this."},
+      {"endpoint": "POST /api/insurance/monitoring/{sid}/run", "issue": "Duplicate suppression works per schedule, not per farm. FARM-NSK-0001 has 3 schedules (1 seeded + 2 created during testing: 63a09732, c63dfe4c), and running each one back-to-back is not suppressed."},
+      {"endpoint": "POST /api/insurance/monitoring", "issue": "Lets you create several active schedules for the same farm (FARM-NSK-0001 now has 3). There is no duplicate or upsert check. A bad start_date string would cause date.fromisoformat to raise a 500 (not validated)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Satellite.jsx Monitoring table", "issue": "data-testid mon-run-{farm_id} is not unique when a farm has several schedules (3 buttons with mon-run-FARM-NSK-0001). Use the schedule id in the testid.", "selector": "[data-testid=mon-run-FARM-NSK-0001]", "priority": "LOW"},
+      {"component": "Satellite.jsx Run check now", "issue": "No loading or disabled state while the request is in flight (Earth Engine can take seconds), so double-clicks are possible.", "selector": "[data-testid^=mon-run-]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Monitoring schedule form", "issues": ["Start date uses the native browser date picker (input type=date) instead of the shadcn calendar", "The table shows 3 identical FARM-NSK-0001 rows, which is confusing for users"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_monitoring_run.py", "/app/test_reports/pytest/monitoring_run.xml"],
+  "action_items": [
+    "Make the run idempotent under concurrency: an atomic schedule claim, e.g. find_one_and_update with a run_lock/last_run_started condition, plus a unique index on satellite_observations (farm_id, image_id)",
+    "Disable the 'Run check now' button while the request is pending",
+    "Prevent or merge duplicate active schedules per farm in POST /api/insurance/monitoring, and validate start_date (422 instead of 500)",
+    "Use a schedule-id based data-testid for run buttons",
+    "Optional: give a way to exercise the no-imagery path (farm saves are limited to the Nashik region), e.g. a unit test that mocks genuine_observation returning None"
+  ],
+  "critical_code_review_comments": [
+    "run_schedule: duplicate check and image_id dedupe are both race-prone (read-then-write)",
+    "run_schedule: when a run finds no new image, it still writes a farm_health_history row and recomputes health every run. This is acceptable but bloats history.",
+    "genuine_observation redacts key_json/account in error strings: good"
+  ],
+  "updated_files": ["/app/backend/tests/test_monitoring_run.py"],
+  "success_rate": {"backend": "100% of executed (6/6 executed passed; 1 skipped: ocean farm rejected by region validation)", "frontend": "100%"},
+  "seed_data_creation": "None created. The ocean farm save was rejected. Runs were appended to existing FARM-NSK-0001 schedules (seeded d4dbb832 and the 2 earlier-created ones), which is the expected side effect of the feature under test.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: REACT_APP_BACKEND_URL=... pytest tests/test_monitoring_run.py -c /dev/null --rootdir=/app/backend (pytest.ini adds xdist args). FARM-NSK-0001 has 3 schedules. Latest genuine S2 obs is 2026-12-04 (ndvi 0.5092). Farm saves outside the Nashik region return 400."
+}

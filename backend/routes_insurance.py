@@ -182,7 +182,10 @@ async def create_schedule(body: ScheduleIn, user=Depends(INS)):
     farm = await db.farms.find_one({"id": body.farm_id}, NOPID)
     if not farm or farm["farmer_id"] not in await insurance_farmer_ids(user["institution_id"]):
         raise HTTPException(404, "Farm not found in your institution")
-    start = date.fromisoformat(body.start_date)
+    try:
+        start = date.fromisoformat(body.start_date)
+    except ValueError:
+        raise HTTPException(400, "Start date must be YYYY-MM-DD")
     doc = {"id": new_id(), "institution_id": user["institution_id"], "farm_id": farm["id"], "farmer_id": farm["farmer_id"],
            "crop": farm["crop"], "start_date": body.start_date, "duration": body.duration, "frequency_days": body.frequency_days,
            "assigned_to": body.assigned_to, "next_check": max(start, date.today()).isoformat(), "last_check": None,
@@ -213,6 +216,20 @@ def _demo_acquisitions(farm, last_s2, last_s1, last_ndvi):
 
 @router.post("/monitoring/{sid}/run")
 async def run_schedule(sid: str, user=Depends(INS)):
+    cutoff = (datetime.now(timezone.utc) - timedelta(seconds=45)).isoformat()
+    claim = await db.monitoring_schedules.find_one_and_update(
+        {"id": sid, "institution_id": user["institution_id"], "$or": [{"run_lock": {"$exists": False}}, {"run_lock": {"$lt": cutoff}}]}, {"$set": {"run_lock": now_iso()}})
+    if not claim:
+        if not await db.monitoring_schedules.find_one({"id": sid, "institution_id": user["institution_id"]}):
+            raise HTTPException(404, "Schedule not found")
+        raise HTTPException(409, "A check for this schedule is already running. Please wait a moment.")
+    try:
+        return await _run_schedule(sid, user)
+    finally:
+        await db.monitoring_schedules.update_one({"id": sid}, {"$unset": {"run_lock": ""}})
+
+
+async def _run_schedule(sid: str, user):
     s = await db.monitoring_schedules.find_one({"id": sid, "institution_id": user["institution_id"]}, NOPID)
     if not s:
         raise HTTPException(404, "Schedule not found")

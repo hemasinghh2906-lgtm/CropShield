@@ -8,17 +8,21 @@ import SatelliteWorkspace from "@/components/SatelliteWorkspace";
 
 function Monitoring({ farmId, onRun }) {
   const [rows, setRows] = useState([]);
+  const [running, setRunning] = useState(null);
   const [f, setF] = useState({ start_date: new Date().toISOString().slice(0, 10), duration: "90 days", frequency_days: 7, assigned_to: "INS-4402" });
   const load = () => api.get("/insurance/monitoring").then((r) => setRows(r.data || [])).catch(() => {});
   useEffect(() => { load(); }, []);
   const create = async () => { try { await api.post("/insurance/monitoring", { ...f, farm_id: farmId, frequency_days: Number(f.frequency_days) }); toast.success("Monitoring assignment saved"); load(); } catch (e) { toast.error(errMsg(e)); } };
   const run = async (s) => {
+    if (running) return;
+    setRunning(s.id);
     try {
       const { data } = await api.post(`/insurance/monitoring/${s.id}/run`);
       if (data.message) toast.info(data.message);
       toast.success(`Check complete (${data.mode}): ${data.new_acquisitions} new acquisitions, ${data.usable} usable · ${data.category}${data.alert_created ? ` · alert ${data.alert_created} created` : ""}`);
       load(); onRun?.(s.farm_id);
     } catch (e) { toast.error(errMsg(e)); }
+    setRunning(null);
   };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
@@ -37,7 +41,7 @@ function Monitoring({ farmId, onRun }) {
         { key: "frequency_days", label: "Every", render: (r) => `${r.frequency_days} days` }, { key: "assigned_to", label: "Assigned" },
         { key: "last_check", label: "Last check", render: (r) => fdate(r.last_check) }, { key: "next_check", label: "Next check", render: (r) => fdate(r.next_check) },
         { key: "runs", label: "Last result", render: (r) => (r.runs?.length ? <Badge value={r.runs[r.runs.length - 1].category} /> : "—") },
-        { key: "run", label: "Action", render: (r) => <Btn variant="soft" className="px-3 py-1.5 text-xs" onClick={() => run(r)} data-testid={`mon-run-${r.farm_id}`}><Play className="h-3 w-3" />Run check now</Btn> },
+        { key: "run", label: "Action", render: (r) => <Btn variant="soft" className="px-3 py-1.5 text-xs" onClick={() => run(r)} disabled={!!running} data-testid={`mon-run-${r.id}`}><Play className="h-3 w-3" />{running === r.id ? "Checking…" : "Run check now"}</Btn> },
       ]} empty="No monitoring assignments yet" />
     </Card>
   );
