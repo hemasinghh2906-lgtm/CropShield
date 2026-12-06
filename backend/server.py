@@ -16,6 +16,7 @@ import routes_gov
 import routes_farmer
 import notify
 import routes_compat
+import routes_register
 
 app = FastAPI(title="CropShield API", description="Agricultural insurance, lending and satellite monitoring platform", version="1.0",
               docs_url="/api/docs", redoc_url="/api/redoc", openapi_url="/api/openapi.json")
@@ -50,9 +51,11 @@ class ResetIn(BaseModel):
 
 
 async def _find_login_user(portal, institution_code=None, employee_id=None, identifier=None):
+    raw = (identifier or "").strip()
     if portal == "farmer":
-        ident = (identifier or "").strip().upper()
-        q = {"role": "farmer", "$or": [{"farmer_id": ident}, {"mobile": (identifier or "").strip()}]}
+        q = {"role": "farmer", "$or": [{"farmer_id": raw.upper()}, {"mobile": raw}, {"email": raw.lower()}]}
+    elif portal == "admin" or (raw and not institution_code):
+        q = {"role": "super_admin" if portal == "admin" else portal, "$or": [{"email": raw.lower()}, {"mobile": raw}]}
     else:
         inst = await db.institutions.find_one({"code": (institution_code or "").strip().upper(), "type": portal}, NOPID)
         if not inst:
@@ -70,7 +73,7 @@ def _public_user(u, inst=None):
 
 @api.post("/auth/login")
 async def login(body: LoginIn, request: Request):
-    if body.portal not in ("insurance", "bank", "government", "farmer"):
+    if body.portal not in ("insurance", "bank", "government", "farmer", "admin"):
         raise HTTPException(400, "Unknown portal")
     ident = f"{request.client.host}:{body.portal}:{body.institution_code}:{body.employee_id or body.identifier}"
     att = await db.login_attempts.find_one({"identifier": ident})
@@ -91,6 +94,10 @@ async def login(body: LoginIn, request: Request):
         until = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
         await db.login_attempts.update_one({"identifier": ident}, {"$inc": {"count": 1}, "$set": {"until": until}}, upsert=True)
         raise HTTPException(401, "Invalid credentials. Please check your details and try again.")
+    if user.get("status") == "pending":
+        raise HTTPException(403, "Your account is awaiting administrator approval. You can log in once it is approved.")
+    if user.get("status") == "rejected":
+        raise HTTPException(403, "Your account request was not approved. Please contact the administrator.")
     await db.login_attempts.update_one({"identifier": ident}, {"$set": {"count": 0}})
     inst = await db.institutions.find_one({"id": user.get("institution_id")}, NOPID) if user.get("institution_id") else None
     return {"token": create_token(user), "user": _public_user(user, inst)}
@@ -208,6 +215,8 @@ async def startup():
     for coll, field in [("satellite_observations", "farm_id"), ("insurance_policies", "institution_id"), ("notifications", "farmer_id"),
                         ("login_attempts", "identifier"), ("farms", "farmer_id"), ("loan_applications", "bank_id")]:
         await db[coll].create_index(field)
+    await db.users.create_index("email", unique=True, partialFilterExpression={"email": {"$type": "string"}})
+    await routes_register.ensure_admin()
     if await seed():
         logger.info("Seeded CropShield demonstration dataset")
 
@@ -219,5 +228,6 @@ app.include_router(routes_gov.router)
 app.include_router(routes_farmer.router)
 app.include_router(notify.router)
 app.include_router(routes_compat.router)
+app.include_router(routes_register.router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
                    allow_methods=["*"], allow_headers=["*"])

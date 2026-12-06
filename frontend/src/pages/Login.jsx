@@ -68,6 +68,7 @@ export default function Login() {
   const [err, setErr] = useState(sp.get("expired") ? "Your session expired. Please log in again." : "");
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
+  const [emailMode, setEmailMode] = useState(false);
   if (!c) return <div className="p-10">Unknown portal. <Link to="/" className="underline">Back</Link></div>;
   const farmer = portal === "farmer";
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -75,11 +76,11 @@ export default function Login() {
   const submit = async (e) => {
     e.preventDefault();
     setErr("");
-    if (farmer ? !form.identifier.trim() : !form.institution_code.trim() || !form.employee_id.trim()) return setErr("Please fill in all fields.");
+    if (farmer || emailMode ? !form.identifier.trim() : !form.institution_code.trim() || !form.employee_id.trim()) return setErr("Please fill in all fields.");
     if (otpMode ? otp.length !== 6 : pw.length < 1) return setErr(otpMode ? "Enter the 6-digit OTP." : "Please enter your password.");
     setBusy(true);
     try {
-      await login({ portal, ...form, password: otpMode ? null : pw, otp: otpMode ? otp : null });
+      await login({ portal, ...(emailMode ? { identifier: form.identifier } : form), password: otpMode ? null : pw, otp: otpMode ? otp : null });
       nav(c.home);
     } catch (ex) { setErr(errMsg(ex)); }
     setBusy(false);
@@ -126,8 +127,17 @@ export default function Login() {
             <Field label={L("id")}><input data-testid="login-identifier-input" className={`${inputCls} text-base`} value={form.identifier} onChange={set("identifier")} placeholder="FRM-NSK-0001 / 98XXXXXXXX" /></Field>
           ) : (
             <>
+              <div className="flex rounded-xl bg-[#F4F6F5] p-1 text-sm font-semibold">
+                {[[false, "Institution ID"], [true, "Email / Mobile"]].map(([m, l]) => (
+                  <button type="button" key={String(m)} data-testid={`login-id-mode-${m ? "email" : "institution"}`} onClick={() => setEmailMode(m)} className={`flex-1 rounded-lg py-2 ${emailMode === m ? "bg-white shadow" : "text-[#5C6B62]"}`}>{l}</button>
+                ))}
+              </div>
+              {emailMode ? (
+                <Field label="Email or registered mobile"><input data-testid="login-identifier-input" className={inputCls} value={form.identifier} onChange={set("identifier")} placeholder="name@example.com / 98XXXXXXXX" /></Field>
+              ) : (<>
               <Field label={c.inst}><input data-testid="login-institution-input" className={inputCls} value={form.institution_code} onChange={set("institution_code")} placeholder={c.ph} /></Field>
               <Field label="Employee ID"><input data-testid="login-employee-input" className={inputCls} value={form.employee_id} onChange={set("employee_id")} placeholder="e.g. INS-4402" /></Field>
+              </>)}
             </>
           )}
           {farmer && (
@@ -152,6 +162,7 @@ export default function Login() {
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />} {L("login")}
           </button>
           {!farmer || !otpMode ? <button type="button" onClick={() => setForgot(true)} className="w-full text-center text-sm font-semibold text-[#4E8D68] hover:underline" data-testid="forgot-password-link">Forgot password?</button> : null}
+          <p className="text-center text-sm text-[#5C6B62]">Don&apos;t have an account? <Link to={`/register?portal=${portal}`} data-testid="login-register-link" className="font-semibold text-[#133E2B] hover:underline">Create Account</Link></p>
         </motion.form>
       </div>
       <Forgot open={forgot} setOpen={setForgot} portal={portal} form={form} />

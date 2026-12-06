@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import { LangProvider } from "@/lib/i18n";
 import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
+import Register from "@/pages/Register";
 import Shell from "@/components/Shell";
 import NotifyCenter from "@/components/NotifyCenter";
 import { PageHeader } from "@/components/kit";
@@ -38,6 +39,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/login/:portal" element={<Login />} />
+            <Route path="/register" element={<Register />} />
             <Route path="/insurance" element={<Guard role="insurance" />}>
               <Route index element={<InsOverview />} />
               <Route path="farmers" element={<InsFarmers />} />

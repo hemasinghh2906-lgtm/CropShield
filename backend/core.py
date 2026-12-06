@@ -56,6 +56,8 @@ async def get_user(request: Request) -> dict:
     user = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0})
     if not user:
         raise HTTPException(401, "User not found")
+    if user.get("status") in ("pending", "rejected"):
+        raise HTTPException(403, "Account not approved")
     return user
 
 

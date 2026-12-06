@@ -35,3 +35,8 @@ Insurance field/claims officer · Bank agri-loan officer · Taluka agriculture o
 
 ## Next tasks
 GEE connection, telephony provider, scheduled monitoring cron.
+
+## Iteration 3 (2026-12-06) — Create Account
+- /register page (name, email, mobile, password+confirm w/ visibility toggle, account type); "Create Account" link on all login pages; Email/Mobile sign-in option on institutional logins (farmer login already accepts email/mobile).
+- POST /api/auth/register: validation, duplicate email/mobile rejection, bcrypt hash. Farmer = active immediately (FRM-REG-xxxxxx); Insurance/Bank/Government/Field Officer (→ insurance portal) = pending until approved. super_admin cannot self-register.
+- Admin API (no UI yet): GET /api/admin/pending-users, POST /api/admin/users/{id}/approve {institution_code}, /reject. Login via portal "admin" (ADMIN_EMAIL/ADMIN_PASSWORD env bootstrap).
