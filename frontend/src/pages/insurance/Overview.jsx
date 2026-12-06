@@ -70,7 +70,7 @@ export default function InsOverview() {
         </Card>
         <Card title="Claims requiring attention" testid="claims-attention">
           <DataTable testid="claims-attention-table" rowKey="claim_id" rows={d.attention_claims} onRow={(r) => nav(`/insurance/claims?claim=${r.claim_id}`)}
-            columns={[{ key: "farmer", label: "Farmer" }, { key: "farm_id", label: "Farm ID" }, { key: "village", label: "Village" }, { key: "damage_category", label: "Damage" }, { key: "status", label: "Status", render: (r) => <Badge value={r.status} /> }, { key: "priority", label: "Priority", render: (r) => <Badge value={r.priority} /> }, { key: "a", label: "Action", render: () => <span className="text-xs font-semibold text-[#4E8D68]">Open →</span> }]} />
+            columns={[{ key: "farmer", label: "Farmer" }, { key: "farm_id", label: "Farm ID" }, { key: "village", label: "Village" }, { key: "crop", label: "Crop" }, { key: "damage_category", label: "Damage" }, { key: "priority", label: "Risk level", render: (r) => <Badge value={r.priority} /> }, { key: "status", label: "Claim status", render: (r) => <Badge value={r.status} /> }, { key: "a", label: "Action", render: () => <span className="text-xs font-semibold text-[#4E8D68]">Open →</span> }]} />
         </Card>
       </div>
     </div>

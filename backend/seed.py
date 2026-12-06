@@ -24,7 +24,7 @@ FIRST = ["Ramesh", "Suresh", "Sunita", "Vitthal", "Kavita", "Dnyaneshwar", "Sari
          "Jayashree", "Raosaheb"]
 LAST = ["Pawar", "Jadhav", "Shinde", "Kadam", "Gaikwad", "More", "Bhosale", "Sonawane", "Aher", "Thakare", "Wagh",
         "Kale", "Deshmukh", "Patil", "Chavan", "Shelke"]
-CROPS = ["Onion", "Grapes", "Wheat", "Tomato", "Gram (Chana)", "Sugarcane", "Pomegranate", "Maize"]
+CROPS = ["Onion", "Grapes", "Wheat", "Rice", "Cotton", "Soybean", "Sugarcane", "Maize", "Tomato", "Gram (Chana)"]
 SCEN = ["severe", "healthy", "normal", "moderate", "healthy", "flood", "normal", "healthy", "severe", "moderate",
         "healthy", "normal", "insufficient", "healthy", "moderate", "normal", "healthy", "severe", "healthy", "normal",
         "flood", "healthy", "moderate", "normal", "healthy", "healthy", "normal", "severe", "healthy", "moderate",
@@ -145,7 +145,7 @@ async def seed():
             lat, lon = v["lat"] + r.uniform(-0.025, 0.025), v["lon"] + r.uniform(-0.025, 0.025)
             coords = make_polygon(r, lat, lon)
             farm = {"id": f"FARM-NSK-{n + 1:04d}", "farmer_id": fid, "village_id": v["id"], "village": v["name"],
-                    "taluka": v["taluka"], "gram_panchayat": v["gram_panchayat"], "crop": CROPS[(i + k) % 8],
+                    "taluka": v["taluka"], "gram_panchayat": v["gram_panchayat"], "crop": CROPS[(i + k) % len(CROPS)],
                     "survey_no": f"Gat No. {r.randint(40, 980)}/{r.randint(1, 6)}",
                     "geometry": {"type": "Polygon", "coordinates": [coords]}, "centroid": [round(lat, 6), round(lon, 6)],
                     "area_ha": polygon_area_ha(coords), "boundary_source": "Demonstration boundary (synthetic, not cadastral)",

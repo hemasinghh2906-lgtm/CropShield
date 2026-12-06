@@ -38,7 +38,7 @@ async def overview(user=Depends(INS)):
 
     def crow(c):
         return {"claim_id": c["id"], "farmer": names.get(c["farmer_id"], {}).get("name"), "farm_id": c["farm_id"],
-                "village": farm_map.get(c["farm_id"], {}).get("village"), "damage_category": c["damage_category"],
+                "village": farm_map.get(c["farm_id"], {}).get("village"), "crop": farm_map.get(c["farm_id"], {}).get("crop"), "damage_category": c["damage_category"],
                 "status": c["status"], "priority": c.get("priority"), "amount": c.get("approved_amount") or c["amount"]}
     healthy = [f for f in farms if f.get("health", {}).get("category") in ("Healthy", "Normal")]
     attention = [f for f in farms if f not in healthy]
@@ -112,6 +112,7 @@ class FarmerIn(BaseModel):
     village_id: str
     mobile: str | None = None
     language: str = "mr"
+    client_ref: str | None = None
 
 
 @router.post("/farmers")
@@ -129,6 +130,7 @@ class FarmIn(BaseModel):
     village_id: str | None = None
     farm_id: str | None = None
     create_policy: bool = True
+    client_ref: str | None = None
 
 
 @router.post("/farms")

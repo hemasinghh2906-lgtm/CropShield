@@ -6,6 +6,7 @@ import { api, errMsg, fdate, inr } from "@/lib/api";
 import { Badge, Btn, Card, DataTable, DemoTag, Field, inputCls, PageHeader } from "@/components/kit";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import SatTile from "@/components/SatTile";
+import { downloadCSV, ExportBtns, printReport } from "@/lib/exporting";
 
 const EVIDENCE = ["Satellite NDVI time series", "Sentinel-1 backscatter", "Field verification report", "Field photographs", "Farmer consent (IVR)"];
 const CATS = ["Drought stress", "Flood / waterlogging", "Vegetation decline", "Hailstorm", "Pest / localized calamity"];
@@ -79,6 +80,13 @@ function ClaimDetail({ id, onClose, onChanged }) {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] max-w-5xl overflow-y-auto" data-testid="claim-detail-dialog">
         <DialogHeader><DialogTitle>{id} {c && <Badge value={s} testid="claim-detail-status" />}</DialogTitle></DialogHeader>
+        {d && <ExportBtns testid="claim-report" onPdf={() => printReport({
+          title: "Insurance claim evidence & decision report", reference: `${c.id} · ${d.farmer?.name} · ${c.farm_id} · ${c.policy_no}`, source: "Sentinel-2/Sentinel-1 (demo values), policy & claim records",
+          observed: d.analysis.history?.slice(-1)[0]?.date, assessment: `Claim status: ${c.status}. AI indicator: ${d.analysis.category}. ${c.rejection_reason ? `Rejection reason: ${c.rejection_reason}` : ""}`,
+          sections: [{ title: "Claim", rows: [["Damage", c.damage_category], ["Claimed", c.amount], ["Approved", c.approved_amount ?? "—"], ["Evidence", (c.evidence || []).join("; ")]] },
+            { title: "Satellite evidence", rows: d.analysis.evidence.map((e) => [e]) }, { title: "Decision history", rows: c.history.map((h) => [h.status, h.at, h.by, h.note || ""]) },
+            ...(d.payment ? [{ title: "Payment status (SIMULATED)", rows: [["Amount", d.payment.amount], ["Transaction ref", d.payment.transaction_ref], ["Status", d.payment.status]] }] : [])],
+        })} />}
         {!d ? <Loader2 className="h-5 w-5 animate-spin" /> : (
           <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
             <div className="space-y-4">
@@ -145,7 +153,7 @@ export default function Claims() {
           <button key={s || "all"} data-testid={`claim-filter-${s || "all"}`} onClick={() => setFilter(s)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition-colors ${filter === s ? "bg-[#133E2B] text-white ring-[#133E2B]" : "bg-white ring-[#E2E8E5] hover:ring-[#133E2B]"}`}>{s || "All"} · {s ? counts[s] || 0 : rows.length}</button>
         ))}
       </div>
-      <Card title="Claims" testid="claims-card">
+      <Card title="Claims" testid="claims-card" action={<ExportBtns testid="claims-export" onCsv={() => downloadCSV("claims", rows, [["id", "Claim ID"], ["farmer_name", "Farmer"], ["farm_id", "Farm ID"], ["policy_no", "Policy"], ["submitted_at", "Submitted"], ["amount", "Amount"], ["approved_amount", "Approved"], ["status", "Status"], [(r) => payStatus(r), "Payment"]])} />}>
         <DataTable testid="claims-table" rows={rows.filter((r) => !filter || r.status === filter)} onRow={(r) => setSp({ claim: r.id })} columns={[
           { key: "id", label: "Claim ID" }, { key: "farmer_name", label: "Farmer" }, { key: "farm_id", label: "Farm ID" }, { key: "policy_no", label: "Policy" },
           { key: "submitted_at", label: "Submitted", render: (r) => fdate(r.submitted_at) }, { key: "amount", label: "Amount", render: (r) => inr(r.approved_amount || r.amount) },
@@ -153,7 +161,7 @@ export default function Claims() {
           { key: "pay", label: "Payment", render: (r) => <Badge value={payStatus(r)} tone={r.payment ? undefined : "grey"} /> }, { key: "act", label: "Action", render: () => <span className="text-xs font-semibold text-[#4E8D68]">Open →</span> },
         ]} />
       </Card>
-      <Card title="Payment processing" action={<DemoTag text="SIMULATED · NO REAL MONEY MOVED" />} testid="payments-card">
+      <Card title="Payment processing" action={<div className="flex items-center gap-2"><DemoTag text="SIMULATED · NO REAL MONEY MOVED" /><ExportBtns testid="payments-export" onCsv={() => downloadCSV("payments-simulated", pays, [["claim_id", "Claim"], ["amount", "Amount"], ["beneficiary_ref", "Beneficiary ref"], ["status", "Status"], ["transaction_ref", "Transaction ref (simulated)"], [(r) => r.completed_at || r.initiated_at, "Date"]])} /></div>} testid="payments-card">
         <DataTable testid="payments-table" rows={pays} onRow={(r) => setSp({ claim: r.claim_id })} columns={[
           { key: "claim_id", label: "Claim" }, { key: "amount", label: "Approved amount", render: (r) => inr(r.amount) }, { key: "beneficiary_ref", label: "Farmer payment ref" },
           { key: "status", label: "Status", render: (r) => <Badge value={r.status} /> }, { key: "transaction_ref", label: "Transaction ref", render: (r) => <span className="font-mono-data text-xs">{r.transaction_ref}</span> },

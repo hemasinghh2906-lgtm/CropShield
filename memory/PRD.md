@@ -22,6 +22,12 @@ Insurance field/claims officer · Bank agri-loan officer · Taluka agriculture o
 - Farmer: overview, My Farm map, Insurance & Claim Status, Loan Status, Crop Health, view-only Notifications, hi/mr/en.
 - Backend permission checks + institution isolation verified by curl.
 
+## Implemented — iteration 2 (2026-12-06)
+- Offline-first field registration: PWA manifest + service worker, local sync queue for farmer registration and farm boundaries, online/offline badge, auto-sync, client_ref de-duplication, visible conflicts.
+- In-page reports: PDF (print-ready) farm damage/risk, claim evidence & decision, loan assessment, village crop-health, regional drought; CSV claims, payments, loans, active portfolio, district risk.
+- Token refresh endpoint + 30-min client rotation; spec-named API aliases; crop-relative NDVI thresholds; crops incl. Rice/Cotton/Soybean; claims-attention shows crop + risk level; CSV coordinate import in Farm Mapping.
+- Automated tests backend/tests/test_api.py (7 passing); backend/DATASETS.md.
+
 ## Backlog
 - P0: Connect Google Earth Engine credentials (GEE_SERVICE_ACCOUNT / GEE_PRIVATE_KEY_JSON).
 - P1: Real SMS/voice provider (e.g. Twilio/Exotel) replacing simulation; real CHIRPS/ERA5 rainfall normals; platform cron for monitoring schedules.

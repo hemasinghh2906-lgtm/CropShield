@@ -87,6 +87,7 @@ class GovFarmerIn(BaseModel):
     crop: str | None = None
     language: str = "mr"
     mobile: str | None = None
+    client_ref: str | None = None
 
 
 @router.post("/farmers")

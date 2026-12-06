@@ -9,6 +9,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import OverviewBoard from "@/components/OverviewBoard";
 import GeoMap from "@/components/GeoMap";
 import SatelliteWorkspace from "@/components/SatelliteWorkspace";
+import { downloadCSV, ExportBtns, printReport } from "@/lib/exporting";
+
+const LOAN_CSV = [["id", "Loan ID"], ["farmer_name", "Farmer"], ["farmer_id", "Farmer ID"], ["village", "Village"], ["farm_id", "Farm ID"], ["crop", "Crop"], ["requested_amount", "Requested"], ["approved_amount", "Approved"], ["applied_at", "Applied"], ["status", "Status"]];
 
 const PIE = ["#1565C0", "#133E2B", "#F9A825", "#4E8D68", "#C62828", "#E65100"];
 const loanCols = [
@@ -64,6 +67,11 @@ function LoanDetail({ id, onClose, onChanged }) {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] max-w-5xl overflow-y-auto" data-testid="loan-detail-dialog">
         <DialogHeader><DialogTitle>{id} {l && <Badge value={s} testid="loan-detail-status" />}</DialogTitle></DialogHeader>
+        {d && <ExportBtns testid="loan-report" onPdf={() => printReport({
+          title: "Agricultural loan assessment", reference: `${l.id} · ${d.farmer.name} · ${d.farm.id}`, source: "Loan records; Sentinel-2/1 farm indicators (demo values)",
+          observed: new Date().toISOString().slice(0, 10), assessment: `Application ${s}. Farm condition ${d.agri_info.category}, drought stress ${d.agri_info.drought_stress}. Decision is made by the bank officer, never automatically.`,
+          sections: [{ title: "Application", rows: [["Product", l.product], ["Requested", l.requested_amount], ["Approved", l.approved_amount ?? "—"], ["Applied", l.applied_at]] }, { title: "Farm risk evidence", rows: (d.agri_info.evidence || []).map((e) => [e]) }],
+        })} />}
         {d && (
           <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
             <div className="space-y-4">
@@ -106,7 +114,7 @@ export function BankLoans() {
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q, status]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div>
-      <PageHeader title="Loan Applications" subtitle="Review agricultural loan applications with authorised farm intelligence" />
+      <PageHeader title="Loan Applications" subtitle="Review agricultural loan applications with authorised farm intelligence"><ExportBtns testid="loans-export" onCsv={() => downloadCSV("loan-applications", rows, LOAN_CSV)} /></PageHeader>
       <Card>
         <div className="mb-4 grid gap-3 md:grid-cols-[1fr_260px]">
           <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C6B62]" /><input data-testid="loans-search-input" className={`${inputCls} pl-9`} placeholder="Farmer name, Farmer ID, village, Farm ID, Loan ID" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -166,7 +174,7 @@ export function BankActive() {
   useEffect(() => { api.get("/bank/active-loans").then((r) => setRows(r.data || [])).catch(() => {}); }, []);
   return (
     <div>
-      <PageHeader title="Active Loans" subtitle="Only approved and activated (disbursed) loans" />
+      <PageHeader title="Active Loans" subtitle="Only approved and activated (disbursed) loans"><ExportBtns testid="active-export" onCsv={() => downloadCSV("active-loan-portfolio", rows, [...LOAN_CSV, [(r) => r.active?.outstanding, "Outstanding"], [(r) => r.active?.next_due, "Next due"]])} /></PageHeader>
       <Card><DataTable testid="active-loans-table" rows={rows} columns={[
         { key: "farmer_name", label: "Farmer" }, { key: "id", label: "Loan ID" }, { key: "approved_amount", label: "Approved", render: (r) => inr(r.approved_amount) },
         { key: "start", label: "Start date", render: (r) => fdate(r.active?.start_date) }, { key: "dur", label: "Duration", render: (r) => `${r.active?.duration_months} months` },

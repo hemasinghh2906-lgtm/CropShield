@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { PORTALS } from "@/lib/portals";
 import { Logo } from "@/components/Logo";
 import { useLang } from "@/lib/i18n";
+import { OnlineBadge } from "@/components/SyncPanel";
 
 function SideNav({ role, onNavigate }) {
   const { user, logout } = useAuth();
@@ -100,6 +101,7 @@ export default function Shell({ role }) {
           )}
         </div>
         <div className="flex items-center gap-2">
+          {role !== "farmer" && <OnlineBadge />}
           {role === "farmer" && (
             <select data-testid="header-language-select" value={lang} onChange={(e) => setLang(e.target.value)} className="rounded-full border border-[#E2E8E5] bg-white px-3 py-1.5 text-sm font-semibold">
               <option value="hi">हिन्दी</option><option value="mr">मराठी</option><option value="en">English</option>

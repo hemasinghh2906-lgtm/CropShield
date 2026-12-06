@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { api, errMsg, fdate, ha } from "@/lib/api";
 import { Badge, Btn, Card, DataTable, DemoTag, Field, inputCls, PageHeader } from "@/components/kit";
 import GeoMap from "@/components/GeoMap";
+import SyncPanel from "@/components/SyncPanel";
+import { submitOrQueue } from "@/lib/offline";
 
 const EMPTY = { name: "", reference_id: "", village_id: "", gram_panchayat: "", survey_no: "", land_area_ha: "", crop: "", language: "mr", mobile: "" };
 
@@ -16,12 +18,19 @@ export function GovRegistration() {
   const [recent, setRecent] = useState([]);
   const loadRecent = () => api.get("/gov/farmers").then((r) => setRecent(r.data || [])).catch(() => {});
   useEffect(() => { api.get("/villages").then((r) => setVillages(r.data || [])).catch(() => {}); loadRecent(); }, []);
+  useEffect(() => { const h = () => loadRecent(); window.addEventListener("cs-queue", h); return () => window.removeEventListener("cs-queue", h); }, []);
   const v = villages.find((x) => x.id === f.village_id);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const save = async (e) => {
     e.preventDefault(); setErr("");
     if (!f.name.trim() || !f.village_id) return setErr("Farmer name and village are required.");
-    try { const { data } = await api.post("/gov/farmers", { ...f, land_area_ha: f.land_area_ha ? Number(f.land_area_ha) : null, gram_panchayat: f.gram_panchayat || v?.gram_panchayat }); setDone(data); setF(EMPTY); loadRecent(); toast.success(`Farmer registered: ${data.id}`); } catch (ex) { setErr(errMsg(ex)); }
+    try {
+      const res = await submitOrQueue("/gov/farmers", { ...f, land_area_ha: f.land_area_ha ? Number(f.land_area_ha) : null, gram_panchayat: f.gram_panchayat || v?.gram_panchayat }, `Farmer ${f.name} (${v?.name})`);
+      setF(EMPTY);
+      if (res.queued) { toast.warning("No connection - registration saved on this device and queued for sync"); return; }
+      const data = res.data; setDone(data); loadRecent();
+      toast.success(data.synced_duplicate ? `Already registered earlier as ${data.id}` : `Farmer registered: ${data.id}`);
+    } catch (ex) { setErr(errMsg(ex)); }
   };
   return (
     <div>
@@ -43,6 +52,7 @@ export function GovRegistration() {
             <Field label="Mobile (where available)"><input data-testid="gov-reg-mobile" className={inputCls} value={f.mobile} onChange={set("mobile")} /></Field>
             {err && <p className="text-sm text-red-700 sm:col-span-2" data-testid="gov-reg-error">{err}</p>}
             <div className="sm:col-span-2"><Btn type="submit" data-testid="gov-reg-submit"><UserPlus className="h-4 w-4" />Save farmer record</Btn></div>
+            <div className="sm:col-span-2"><SyncPanel /></div>
           </form>
         </Card>
         <div className="space-y-5">

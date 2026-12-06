@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { api, errMsg, fdate, ha, inr } from "@/lib/api";
 import { Badge, Btn, Card, DataTable, Field, inputCls, PageHeader } from "@/components/kit";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { submitOrQueue } from "@/lib/offline";
 
 export function RegisterFarmerDialog({ open, setOpen, onDone }) {
   const [villages, setVillages] = useState([]);
@@ -13,7 +14,12 @@ export function RegisterFarmerDialog({ open, setOpen, onDone }) {
   useEffect(() => { if (open) api.get("/villages").then((r) => setVillages(r.data || [])).catch(() => {}); }, [open]);
   const save = async () => {
     setErr("");
-    try { const { data } = await api.post("/insurance/farmers", f); toast.success(`Registered ${data.name} · Farmer ID ${data.id}`); setOpen(false); setF({ name: "", reference_id: "", village_id: "", mobile: "", language: "mr" }); onDone?.(data); } catch (e) { setErr(errMsg(e)); }
+    try {
+      const res = await submitOrQueue("/insurance/farmers", f, `Farmer ${f.name}`);
+      setOpen(false); setF({ name: "", reference_id: "", village_id: "", mobile: "", language: "mr" });
+      if (res.queued) return toast.warning("Offline - registration saved on this device and queued for sync");
+      toast.success(`Registered ${res.data.name} · Farmer ID ${res.data.id}`); onDone?.(res.data);
+    } catch (e) { setErr(errMsg(e)); }
   };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (

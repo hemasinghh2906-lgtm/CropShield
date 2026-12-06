@@ -13,6 +13,10 @@ async def next_id(coll: str, prefix: str) -> str:
 
 async def register_farmer(data: dict, user: dict) -> dict:
     from core import hash_password
+    if data.get("client_ref"):
+        prior = await db.farmers.find_one({"client_ref": data["client_ref"]}, NOPID)
+        if prior:
+            return {**prior, "synced_duplicate": True}
     v = await db.villages.find_one({"id": data.get("village_id")}, NOPID)
     if not v:
         raise HTTPException(400, "Select a valid village")
@@ -36,7 +40,8 @@ async def register_farmer(data: dict, user: dict) -> dict:
     farmer = {"id": fid, "name": name, "reference_id": ref, "state": "Maharashtra", "district": v["district"], "taluka": v["taluka"],
               "village_id": v["id"], "village": v["name"], "gram_panchayat": data.get("gram_panchayat") or v["gram_panchayat"],
               "language": data.get("language") if data.get("language") in ("hi", "mr", "en") else "mr", "mobile": mobile,
-              "registered_by": user["institution_id"], "registered_role": user["role"], "registered_at": now_iso()}
+              "registered_by": user["institution_id"], "registered_role": user["role"], "registered_at": now_iso(),
+              "client_ref": data.get("client_ref"), "crop": data.get("crop")}
     await db.farmers.insert_one(dict(farmer))
     await db.users.insert_one({"id": new_id(), "role": "farmer", "farmer_id": fid, "mobile": mobile, "name": name,
                                "institution_id": None, "password_hash": hash_password("Farmer@123"), "created_at": now_iso()})
@@ -63,6 +68,10 @@ def validate_polygon(geometry: dict) -> list:
 
 
 async def save_farm(body: dict, user: dict) -> dict:
+    if body.get("client_ref"):
+        prior = await db.farms.find_one({"client_ref": body["client_ref"]}, NOPID)
+        if prior:
+            return {"farm_id": prior["id"], "created": False, "area_ha": prior["area_ha"], "centroid": prior["centroid"], "policy": None, "synced_duplicate": True}
     farmer = await db.farmers.find_one({"id": body["farmer_id"]}, NOPID)
     if not farmer:
         raise HTTPException(404, "Farmer not found")
@@ -85,7 +94,7 @@ async def save_farm(body: dict, user: dict) -> dict:
         farm_id, created = farm["id"], False
     else:
         farm_id, created = await next_id("farms", "FARM-NSK-"), True
-        await db.farms.insert_one({"id": farm_id, "farmer_id": farmer["id"], "registered_by": user["institution_id"],
+        await db.farms.insert_one({"id": farm_id, "farmer_id": farmer["id"], "registered_by": user["institution_id"], "client_ref": body.get("client_ref"),
                                    "registered_at": now_iso(), "monitored": True,
                                    "health": {"category": "Insufficient Data", "health_score": None, "ndvi": None}, **fields})
         await db.land_verification_records.insert_one({"id": new_id(), "farm_id": farm_id, "farmer_id": farmer["id"],

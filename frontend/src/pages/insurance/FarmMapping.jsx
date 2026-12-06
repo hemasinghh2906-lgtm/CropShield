@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { api, errMsg, ha } from "@/lib/api";
 import { Btn, Card, Field, inputCls, PageHeader } from "@/components/kit";
 import GeoMap from "@/components/GeoMap";
+import SyncPanel from "@/components/SyncPanel";
+import { submitOrQueue } from "@/lib/offline";
 
 const vIcon = L.divIcon({ className: "", iconSize: [14, 14], iconAnchor: [7, 7], html: '<span style="display:block;width:14px;height:14px;border-radius:50%;background:#F9A825;border:2px solid #0B261A"></span>' });
 
@@ -74,8 +76,8 @@ export default function FarmMapping() {
     setResults([...own, ...osm]);
     if (![...own, ...osm].length) toast.info("No matching village, survey/Gat number or locality");
   };
-  const applyManual = () => {
-    const p = manual.split("\n").map((l) => l.split(/[,\s]+/).filter(Boolean).map(Number)).filter((x) => x.length === 2 && x.every((n) => !isNaN(n)));
+  const applyManual = (txt = manual) => {
+    const p = txt.split("\n").map((l) => l.split(/[,\s]+/).filter(Boolean).map(Number)).filter((x) => x.length === 2 && x.every((n) => !isNaN(n)));
     if (p.length < 3) return toast.error("Enter at least 3 lines of 'latitude, longitude'");
     setPts(p); setFlyTo(p[0]); setDrawing(false);
   };
@@ -83,7 +85,9 @@ export default function FarmMapping() {
   const save = async () => {
     try {
       const ring = [...pts.map(([a, b]) => [b, a]), [pts[0][1], pts[0][0]]];
-      const { data } = await api.post("/insurance/farms", { farmer_id: farmer.id, geometry: { type: "Polygon", coordinates: [ring] }, farm_id: target || null, ...meta });
+      const res = await submitOrQueue("/insurance/farms", { farmer_id: farmer.id, geometry: { type: "Polygon", coordinates: [ring] }, farm_id: target || null, ...meta }, `Boundary for ${farmer.name} (${area.toFixed(2)} ha)`);
+      if (res.queued) { setPts([]); return toast.warning("Offline - boundary saved on this device; it will sync and enter satellite processing when back online"); }
+      const data = res.data;
       setSaved(data); toast.success(`${data.created ? "Registered" : "Updated"} ${data.farm_id} · ${data.area_ha} ha`);
       const r = await api.get(`/insurance/farmers/${farmer.id}`); setFarms(r.data.farms || []); setPts([]);
     } catch (e) { toast.error(errMsg(e)); }
@@ -126,12 +130,12 @@ export default function FarmMapping() {
           </Card>
           <Card title="Manual coordinates / GeoJSON" testid="mapping-manual-card">
             <textarea data-testid="mapping-manual-coords" rows={3} className={`${inputCls} font-mono-data text-xs`} placeholder={"20.1701, 73.9851\n20.1708, 73.9862\n20.1697, 73.9869"} value={manual} onChange={(e) => setManual(e.target.value)} />
-            <Btn variant="soft" className="mt-2 w-full" onClick={applyManual} data-testid="mapping-apply-coords"><Crosshair className="h-4 w-4" />Apply coordinates</Btn>
+            <Btn variant="soft" className="mt-2 w-full" onClick={() => applyManual()} data-testid="mapping-apply-coords"><Crosshair className="h-4 w-4" />Apply coordinates</Btn>
             <textarea data-testid="mapping-geojson-input" rows={2} className={`${inputCls} mt-3 font-mono-data text-xs`} placeholder="Paste GeoJSON Polygon…" value={gj} onChange={(e) => setGj(e.target.value)} />
             <div className="mt-2 flex gap-2">
               <Btn variant="soft" className="flex-1" onClick={() => applyGj(gj)} data-testid="mapping-import-geojson">Import pasted</Btn>
               <label className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#D5DED9] px-3 py-2.5 text-sm font-semibold hover:border-[#133E2B]">
-                <FileUp className="h-4 w-4" />File<input type="file" accept=".json,.geojson" className="hidden" data-testid="mapping-geojson-file" onChange={async (e) => { const f = e.target.files?.[0]; if (f) applyGj(await f.text()); }} />
+                <FileUp className="h-4 w-4" />GeoJSON / CSV<input type="file" accept=".json,.geojson,.csv" className="hidden" data-testid="mapping-geojson-file" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; const txt = await f.text(); if (f.name.toLowerCase().endsWith(".csv")) { setManual(txt); applyManual(txt); } else applyGj(txt); }} />
               </label>
             </div>
           </Card>
@@ -163,6 +167,7 @@ export default function FarmMapping() {
               {saved && <span className="text-sm text-[#133E2B]" data-testid="mapping-saved-message">Saved <b>{saved.farm_id}</b> ({saved.area_ha} ha){saved.policy ? ` · policy ${saved.policy.policy_no}` : ""} — <Link className="font-semibold underline" to={`/insurance/satellite?farm=${saved.farm_id}`}>open in Satellite Monitoring</Link></span>}
             </div>
             <p className="mt-3 text-xs text-[#5C6B62]">Field-mapped boundaries are approximate and are not official cadastral records.</p>
+            <div className="mt-3"><SyncPanel /></div>
           </Card>
         </div>
       </div>

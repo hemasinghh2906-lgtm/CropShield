@@ -4,6 +4,7 @@ import { Bot, CloudRain, Droplets, Gauge, Leaf, Loader2, Radar, ShieldAlert, Spa
 import { api, errMsg, fdate, HEALTH_COLORS } from "@/lib/api";
 import { Badge, Btn, Card, DemoTag } from "@/components/kit";
 import SatTile from "@/components/SatTile";
+import { ExportBtns, printReport } from "@/lib/exporting";
 
 const TABS = [
   { key: "Sentinel-2", label: "Sentinel-2 optical", mode: "optical" }, { key: "Sentinel-1", label: "Sentinel-1 radar", mode: "radar" },
@@ -139,7 +140,14 @@ export default function SatelliteWorkspace({ farmId, decision = true }) {
         <span>{d.status.message} Backdrop: {d.status.optical_reference}. NDVI/radar renderings are derived from observation values.</span>
       </div>
       <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
-        <Card testid="satellite-gallery" title={`${d.farm.id} · ${d.farmer?.name}`} subtitle={`${d.farm.village} · ${d.farm.crop} · ${d.farm.area_ha} ha · ${d.farm.survey_no}`}>
+        <Card testid="satellite-gallery" title={`${d.farm.id} · ${d.farmer?.name}`} subtitle={`${d.farm.village} · ${d.farm.crop} · ${d.farm.area_ha} ha · ${d.farm.survey_no}`}
+          action={<ExportBtns testid="farm-report" onPdf={() => printReport({
+            title: decision ? "Farm damage assessment" : "Farm risk assessment", reference: `${d.farm.id} · ${d.farmer?.name} · ${d.farm.village}`,
+            source: d.status.datasets.join(", "), observed: d.analysis.history?.slice(-1)[0]?.date || "—", demo: d.status.mode !== "live",
+            assessment: `${d.analysis.category}. ${d.analysis.decision} Recommended: ${d.analysis.recommended_action}`,
+            sections: [{ title: "Indicators", rows: [["NDVI", d.analysis.ndvi], ["Decline %", d.analysis.decline_pct], ["Trend", d.analysis.trend], ["Drought stress", d.analysis.drought_stress], ["Flood damage", d.analysis.flood_damage], ["Rainfall deviation %", d.analysis.rainfall_deviation_pct], ["Environmental risk", d.analysis.env_risk_score], ["Confidence %", d.analysis.confidence]] },
+              { title: "Evidence", rows: (d.analysis.evidence || []).map((e) => [e]) }, { title: "NDVI history", rows: (d.analysis.history || []).map((h) => [h.date, h.source, h.ndvi]) }],
+          })} />}>
           <div className="mb-4 flex flex-wrap gap-1.5">
             {TABS.map((t) => (
               <button key={t.key} data-testid={`sat-tab-${t.key}`} onClick={() => { setTab(t); setSelId(null); }}

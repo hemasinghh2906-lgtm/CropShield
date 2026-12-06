@@ -14,6 +14,8 @@ S1_DATASET = "COPERNICUS/S1_GRD"
 L8_DATASET = "LANDSAT/LC08/C02/T1_L2"
 L9_DATASET = "LANDSAT/LC09/C02/T1_L2"
 CATEGORIES = ["Healthy", "Normal", "Moderate Stress", "Severe Stress", "Insufficient Data"]
+CROP_PEAK_NDVI = {"Sugarcane": 0.85, "Rice": 0.82, "Maize": 0.8, "Wheat": 0.78, "Soybean": 0.8, "Cotton": 0.75,
+                  "Onion": 0.7, "Tomato": 0.72, "Grapes": 0.68, "Gram (Chana)": 0.7}
 
 
 class EarthEngineConnector:
@@ -156,11 +158,12 @@ def analyze(farm: dict, observations: list, rainfall: dict | None = None) -> dic
     flood = vv_drop >= 3 or (s1 and s1[-1]["vv_db"] <= -17) or ndwi > 0.15
     drought_score = decline * 100 + (max(0, -(dev or 0)) * 0.6)
     drought = "Likely" if drought_score >= 45 else "Possible" if drought_score >= 22 else "Low"
-    if latest >= 0.6 and decline < 0.1:
+    rel = latest * 0.8 / CROP_PEAK_NDVI.get(farm.get("crop"), 0.8)
+    if rel >= 0.6 and decline < 0.1:
         cat = "Healthy"
-    elif latest >= 0.45 and decline < 0.2:
+    elif rel >= 0.45 and decline < 0.2:
         cat = "Normal"
-    elif latest >= 0.3 and decline < 0.38:
+    elif rel >= 0.3 and decline < 0.38:
         cat = "Moderate Stress"
     else:
         cat = "Severe Stress"
@@ -172,6 +175,7 @@ def analyze(farm: dict, observations: list, rainfall: dict | None = None) -> dic
     conf = round(max(35, min(95, 45 + len(s2) * 5 + len(s1) * 2 - mean(clouds) * 0.4)))
     trend = "Improving" if latest - prev > 0.03 else "Deteriorating" if prev - latest > 0.03 else "Stable"
     evidence = [
+        f"Thresholds are relative to the farm's own early-season baseline and the typical peak NDVI for {farm.get('crop', 'this crop')}",
         f"Latest NDVI {latest:.2f} on {s2[-1]['acquired']} ({s2[-1]['source']}) vs early-season baseline {baseline:.2f}",
         f"Vegetation change since baseline: {'-' if decline else ''}{decline * 100:.0f}%",
         f"Trend between last two optical acquisitions: {trend} ({prev:.2f} → {latest:.2f})",

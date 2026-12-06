@@ -21,3 +21,8 @@ root.render(
     </QueryClientProvider>
   </React.StrictMode>,
 );
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+}
+window.addEventListener("load", () => { import("@/lib/offline").then((m) => m.syncAll()); });

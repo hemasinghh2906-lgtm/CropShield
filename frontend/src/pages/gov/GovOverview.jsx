@@ -6,6 +6,7 @@ import { api, ha, HEALTH_COLORS } from "@/lib/api";
 import { Badge, Card, DataTable, DemoTag, PageHeader } from "@/components/kit";
 import OverviewBoard from "@/components/OverviewBoard";
 import GeoMap from "@/components/GeoMap";
+import { downloadCSV, ExportBtns, printReport } from "@/lib/exporting";
 
 const LINE = ["#133E2B", "#4E8D68", "#F9A825", "#1565C0", "#E65100", "#C62828", "#8A5A12", "#7A869A", "#2E7D32", "#6D4C9E"];
 const vCols = [{ key: "village", label: "Village" }, { key: "taluka", label: "Taluka" }, { key: "farmers", label: "Farmers" }, { key: "farms", label: "Farms" }, { key: "area_ha", label: "Area", render: (r) => ha(r.area_ha) }, { key: "avg_ndvi", label: "Avg NDVI" }, { key: "deviation_pct", label: "Rain dev.", render: (r) => `${r.deviation_pct > 0 ? "+" : ""}${r.deviation_pct}%` }, { key: "drought", label: "Drought", render: (r) => <Badge value={r.drought} /> }, { key: "flood", label: "Flood", render: (r) => <Badge value={r.flood} /> }];
@@ -35,7 +36,12 @@ export default function GovOverview() {
   const onRow = (k, r) => (r.village_id ? nav(`/gov/village?v=${r.village_id}`) : r.farm_id ? nav(`/gov/land?q=${r.farm_id}`) : r.farmer_id ? nav(`/gov/land?farmer=${r.farmer_id}`) : r.village ? nav(`/gov/village?q=${r.village}`) : null);
   return (
     <div className="space-y-6">
-      <PageHeader back={false} title="Government overview" subtitle="Nashik district agricultural & environmental monitoring · every card and chart is clickable" />
+      <PageHeader back={false} title="Government overview" subtitle="Nashik district agricultural & environmental monitoring · every card and chart is clickable">
+        <ExportBtns testid="district-report" onCsv={() => downloadCSV("district-agri-risk", d.village_rows, [["village", "Village"], ["taluka", "Taluka"], ["farms", "Farms"], ["area_ha", "Area ha"], ["avg_ndvi", "Avg NDVI"], ["deviation_pct", "Rain deviation %"], ["drought", "Drought risk"], ["flood", "Flood risk"], ["stressed", "Stressed farms"]])}
+          onPdf={() => printReport({ title: "Regional drought monitoring · Nashik district", reference: "Nashik district, Maharashtra", source: "Sentinel-2 NDVI (demo values), seasonal rainfall (demo record)", observed: d.trend.slice(-1)[0]?.month,
+            assessment: `${d.lists.drought.length} village(s) at drought risk, ${d.lists.flood.length} at flood risk, ${d.stats.attention} farms need attention.`,
+            sections: [{ title: "Villages", rows: d.village_rows.map((v) => [v.village, v.taluka, v.avg_ndvi, `${v.deviation_pct}%`, v.drought, v.flood]) }, { title: "Taluka crop health", rows: d.talukas.map((t) => [t.taluka, t.avg_ndvi, t.farms]) }] })} />
+      </PageHeader>
       <OverviewBoard cards={cards} lists={d.lists} columns={columns} onRow={onRow} />
       <Card title="Vegetation health trend · monthly mean NDVI by village" subtitle="Click a village in the legend to isolate it · click again to show all" action={<DemoTag text="SYNTHETIC SENTINEL-2 VALUES" />} testid="gov-veg-trend">
         <div className="h-72"><ResponsiveContainer><LineChart data={d.trend}><CartesianGrid vertical={false} stroke="#EEF2EF" /><XAxis dataKey="month" /><YAxis domain={[0.2, 0.9]} /><Tooltip /><Legend onClick={(e) => setFocus(focus === e.dataKey ? null : e.dataKey)} wrapperStyle={{ cursor: "pointer", fontSize: 12 }} />

@@ -61,7 +61,7 @@ const D = {
 const IDX = { en: 0, hi: 1, mr: 2 };
 const CROPS = {
   Onion: ["Onion", "प्याज", "कांदा"], Grapes: ["Grapes", "अंगूर", "द्राक्षे"], Wheat: ["Wheat", "गेहूं", "गहू"], Tomato: ["Tomato", "टमाटर", "टोमॅटो"],
-  "Gram (Chana)": ["Gram (Chana)", "चना", "हरभरा"], Sugarcane: ["Sugarcane", "गन्ना", "ऊस"], Pomegranate: ["Pomegranate", "अनार", "डाळिंब"], Maize: ["Maize", "मक्का", "मका"],
+  "Gram (Chana)": ["Gram (Chana)", "चना", "हरभरा"], Rice: ["Rice", "धान", "भात"], Cotton: ["Cotton", "कपास", "कापूस"], Soybean: ["Soybean", "सोयाबीन", "सोयाबीन"], Sugarcane: ["Sugarcane", "गन्ना", "ऊस"], Pomegranate: ["Pomegranate", "अनार", "डाळिंब"], Maize: ["Maize", "मक्का", "मका"],
 };
 
 const LangCtx = createContext({ lang: "en", setLang: () => {}, t: (k) => k, crop: (c) => c });

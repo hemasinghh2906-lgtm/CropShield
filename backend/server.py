@@ -15,6 +15,7 @@ import routes_bank
 import routes_gov
 import routes_farmer
 import notify
+import routes_compat
 
 app = FastAPI(title="CropShield API", description="Agricultural insurance, lending and satellite monitoring platform", version="1.0",
               docs_url="/api/docs", redoc_url="/api/redoc", openapi_url="/api/openapi.json")
@@ -137,6 +138,12 @@ async def me(user=Depends(get_user)):
     return _public_user(user, inst)
 
 
+@api.post("/auth/refresh")
+async def refresh(user=Depends(get_user)):
+    await audit(user, "token_refresh", "user", user["id"])
+    return {"token": create_token(user)}
+
+
 @api.post("/auth/logout")
 async def logout(user=Depends(get_user)):
     await audit(user, "logout", "user", user["id"])
@@ -211,5 +218,6 @@ app.include_router(routes_bank.router)
 app.include_router(routes_gov.router)
 app.include_router(routes_farmer.router)
 app.include_router(notify.router)
+app.include_router(routes_compat.router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
                    allow_methods=["*"], allow_headers=["*"])

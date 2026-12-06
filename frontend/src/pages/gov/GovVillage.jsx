@@ -8,6 +8,7 @@ import { Badge, Btn, Card, DataTable, DemoTag, Field, inputCls, PageHeader } fro
 import GeoMap from "@/components/GeoMap";
 import SatTile from "@/components/SatTile";
 import NotifyCenter from "@/components/NotifyCenter";
+import { ExportBtns, printReport } from "@/lib/exporting";
 
 const TYPE_TONE = { "Satellite observation": "green", "Historical record": "grey", "Weather forecast": "blue", "AI prediction": "amber" };
 const Kpi = ({ icon: I, label, value, sub, type }) => (
@@ -32,7 +33,12 @@ function VillageAnalysis({ vid }) {
     <div className="space-y-5" data-testid="village-analysis">
       <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl bg-[#0B261A] p-6 text-white">
         <div><div className="text-[11px] uppercase tracking-[0.2em] text-emerald-200">{d.village.gram_panchayat} · {d.village.taluka} taluka · {d.village.district}</div><h2 className="font-display text-3xl font-semibold" data-testid="village-name">{d.village.name}</h2></div>
-        <div className="flex gap-2"><Badge value={`Drought: ${d.risk.drought}`} tone={d.risk.drought === "Low" ? "green" : "red"} /><Badge value={`Flood: ${d.risk.flood}`} tone={d.risk.flood === "Low" ? "green" : "blue"} /></div>
+        <div className="flex flex-wrap items-center gap-2"><ExportBtns testid="village-report" onPdf={() => printReport({
+          title: "Village crop-health report", reference: `${d.village.name} · ${d.village.gram_panchayat} · ${d.village.taluka}`, source: "Sentinel-2/1 (demo values), Open-Meteo (live), seasonal rainfall (demo record)",
+          observed: d.historical.late_month, assessment: d.rule_summary,
+          sections: [{ title: "Risk", rows: [["Drought", d.risk.drought], ["Flood", d.risk.flood], ["Rainfall deviation %", d.risk.deviation_pct], ["Stressed farms", d.risk.stressed]] },
+            { title: "Predictions (labelled by type)", rows: d.predictions.map((p) => [p.type, p.text]) }, { title: "Farms", rows: d.farms.map((f) => [f.id, f.crop, f.area_ha, f.health?.category, f.health?.ndvi]) }],
+        })} /><Badge value={`Drought: ${d.risk.drought}`} tone={d.risk.drought === "Low" ? "green" : "red"} /><Badge value={`Flood: ${d.risk.flood}`} tone={d.risk.flood === "Low" ? "green" : "blue"} /></div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi icon={CloudRain} label="Seasonal rainfall" value={`${r.actual_mm ?? "—"} mm`} sub={`${r.deviation_pct > 0 ? "+" : ""}${r.deviation_pct}% vs normal ${r.normal_mm} mm · ${r.source}`} type="Historical record" />
