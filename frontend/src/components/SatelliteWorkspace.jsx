@@ -45,7 +45,7 @@ function Analysis({ a, farmId, decision }) {
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Metric icon={Leaf} label="NDVI (latest)" value={a.ndvi?.toFixed?.(2)} />
+        <Metric icon={Leaf} label={a.demo ? "NDVI (latest, SAMPLE)" : "NDVI (latest)"} value={a.ndvi?.toFixed?.(2)} />
         <Metric icon={TrendingDown} label="Vegetation decline" value={a.decline_pct != null ? `${a.decline_pct}%` : null} tone={a.decline_pct > 20 ? "#C62828" : undefined} />
         <Metric icon={Gauge} label="Condition" value={a.vegetation_condition} />
         <Metric icon={TrendingDown} label="Historical trend" value={a.trend} />
@@ -163,8 +163,8 @@ export default function SatelliteWorkspace({ farmId, decision = true }) {
                 <div className="absolute left-3 top-3"><DemoTag text={sel.demo === false ? "LIVE" : "SAMPLE"} /></div>
               </div>
               <dl className="space-y-2 text-sm" data-testid="sat-image-metadata">
-                {[["Source", sel.source], ["Dataset", sel.dataset], ["Acquisition date", fdate(sel.acquired)], ["Observation (processed)", fdate(sel.processed)],
-                  ["Cloud cover", sel.cloud_pct != null ? `${sel.cloud_pct}%` : "N/A (radar)"], ["Usable", sel.usable ? "Yes" : "No - cloud masked"],
+                {[["Source", sel.source], [sel.demo === false ? "Dataset" : "Dataset (sample label)", sel.dataset], [sel.demo === false ? "Acquisition date" : "Acquisition date (SAMPLE — not a real acquisition)", fdate(sel.acquired)], ["Observation (processed)", fdate(sel.processed)],
+                  [sel.demo === false ? "Cloud cover" : "Cloud cover (sample)", sel.cloud_pct != null ? `${sel.cloud_pct}%` : "N/A (radar)"], ["Usable", sel.usable ? "Yes" : "No - cloud masked"],
                   [sel.source === "Sentinel-1" ? "VV / VH" : "NDVI", sel.source === "Sentinel-1" ? `${sel.vv_db} / ${sel.vh_db} dB` : sel.ndvi ?? "—"], ["Bands", sel.bands]].map(([k, v]) => (
                   <div key={k}><dt className="text-[11px] font-semibold uppercase tracking-wider text-[#5C6B62]">{k}</dt><dd className="font-mono-data text-xs text-[#18241D]">{v}</dd></div>
                 ))}

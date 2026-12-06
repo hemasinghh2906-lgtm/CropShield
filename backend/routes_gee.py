@@ -80,7 +80,8 @@ def _query(geojson: dict, start: str, end: str) -> dict:
     out = {"candidates": len(rows), "usable": len(usable)}
     if not usable:
         return out
-    best = sorted(usable, key=lambda r: (r["cloud"], -r["t"]))[0]
+    pool = [r for r in usable if r["cloud"] < 20] or usable
+    best = max(pool, key=lambda r: r["t"])
     best["id"] = best["id"] if best["id"].startswith(S2_DATASET) else f"{S2_DATASET}/{best['id']}"
     img = ee.Image(best["id"])
     region = geom.buffer(60).bounds()
@@ -125,7 +126,8 @@ async def gee_observation(farm_id: str, start: str | None = None, end: str | Non
         return {**base, "provenance": "error", "ee_status": "failed", "message": "NO RECENT DATA AVAILABLE", "detail": f"Earth Engine request failed: {ex.__class__.__name__}: {msg}"}
     if "best" not in q:
         return {**base, "provenance": "no_data", "ee_status": "completed", "message": "NO RECENT DATA AVAILABLE",
-                "detail": f"{q['candidates']} Sentinel-2 acquisitions overlap this polygon in the range; none has >= {int(MIN_VALID_FRACTION * 100)}% cloud/shadow-free pixels over the farm."}
+                "detail": ("No Sentinel-2 acquisitions overlap this polygon in the requested date range." if not q["candidates"] else
+                           f"{q['candidates']} Sentinel-2 acquisitions overlap this polygon in the range; none has >= {int(MIN_VALID_FRACTION * 100)}% cloud/shadow-free pixels over the farm.")}
     b, p = q["best"], q["props"]
     try:
         rgb, nd = _render(q["arrays"])

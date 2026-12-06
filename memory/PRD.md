@@ -40,3 +40,9 @@ GEE connection, telephony provider, scheduled monitoring cron.
 - /register page (name, email, mobile, password+confirm w/ visibility toggle, account type); "Create Account" link on all login pages; Email/Mobile sign-in option on institutional logins (farmer login already accepts email/mobile).
 - POST /api/auth/register: validation, duplicate email/mobile rejection, bcrypt hash. Farmer = active immediately (FRM-REG-xxxxxx); Insurance/Bank/Government/Field Officer (→ insurance portal) = pending until approved. super_admin cannot self-register.
 - Admin API (no UI yet): GET /api/admin/pending-users, POST /api/admin/users/{id}/approve {institution_code}, /reject. Login via portal "admin" (ADMIN_EMAIL/ADMIN_PASSWORD env bootstrap).
+
+## Iteration 4 (2026-12-06) — Genuine Earth Engine observation
+- backend/routes_gee.py: GET /api/farms/{id}/gee-observation (S2_SR_HARMONIZED filtered by saved polygon + date range, SCL cloud/shadow mask, NDVI B8/B4, polygon stats, true-colour/NDVI PNGs rendered from EE pixel arrays; provenance genuine|cached|no_data|error; "NO RECENT DATA AVAILABLE" otherwise) and /gee-observation/verify diagnostic. Cached in Mongo `gee_observations`.
+- Frontend: components/GeeObservation.jsx panel at top of Satellite Monitoring; old gallery/AI analysis remain labelled SAMPLE (seeded) over static EOX basemap.
+- GET /api/gee/status health check; GEE_* secrets set. Note: service account lacks earthengine.thumbnails.create, so imagery is rendered from sampleRectangle pixels.
+- Backlog: replace seeded SAMPLE observations/AI analysis/alerts with genuine EE data; Sentinel-1 genuine.

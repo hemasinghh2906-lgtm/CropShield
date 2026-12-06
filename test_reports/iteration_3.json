@@ -1,0 +1,39 @@
+{
+  "summary": "Tested the genuine Sentinel-2 (Earth Engine) observation feature in the backend and the UI. Backend: 18/18 pytest tests pass (tests/test_gee_observation.py). FARM-NSK-0001 returns provenance genuine, then cached. image_id is COPERNICUS/S2_SR_HARMONIZED/20261002T053241_20261002T053947_T43QCC, the acquisition date is inside the range, NDVI mean is 0.5521 with 79/79 valid pixels, both images are PNG data URIs, and no secrets or _id appear in the response. The 2026-12-02..03 range returns no_data with 'NO RECENT DATA AVAILABLE' and no ndvi, images or image_id fields. Invalid date ranges and formats return 400, no token returns 401, and an unknown farm returns 404. Verify with the correct date returns verified true with all 5 checks passed, including the recomputed NDVI (0.5521 = 0.5521). A wrong date returns verified false and a non-S2 dataset returns 400. FARM-NSK-0002 and FARM-NSK-0010 return different polygons and NDVI stats (0.4186/197 px and 0.4055/94 px). Regression checks pass: gee/status shows authenticated true and /satellite returns 200. UI: the panel loads on /insurance/satellite?farm=FARM-NSK-0001 with the CACHED badge, 2 images, stats and full metadata. Verify shows 'Verified' and 5 checks. The 12-02..12-03 fetch shows NO RECENT DATA AVAILABLE with 0 images and the NO DATA badge. The banner no longer says LIVE EARTH ENGINE, the old gallery still shows the SAMPLE badge, and there are no page errors.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/farms/{id}/gee-observation", "issue": "The best scene is chosen by lowest cloud % first and recency second (sorted by (cloud, -t)). For FARM-NSK-0001 over the last 90 days (to 2026-12-06) it chose 2026-10-02, while FARM-NSK-0010 on a neighbouring tile got a clean scene from 2026-11-09. Newer usable scenes are probably being skipped, which conflicts with the 'recent data' meaning for claims. Consider choosing the most recent scene that passes the valid-pixel threshold."},
+      {"endpoint": "/api/farms/{id}/gee-observation", "issue": "When candidates=0, the detail reads '0 Sentinel-2 acquisitions overlap this polygon in the range; none has >= 50% cloud/shadow-free pixels'. The wording is contradictory. Use a separate message when there are no acquisitions."},
+      {"endpoint": "/api/farms/{id}/gee-observation/verify", "issue": "A well-formed S2 image_id that does not exist returns 200 with verified:false and an EEException text, not 404/400. Acceptable as a diagnostic, but note it. The 'Image exists' check is hardcoded passed:true. It is only reached when getInfo succeeds, so this is OK."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Satellite Monitoring", "issues": [
+        "The SAMPLE gallery right below the genuine panel still shows 'Dataset COPERNICUS/S2_SR_HARMONIZED', 'Acquisition date 06 Dec 2026' and 'Cloud cover 5%'. The AI analysis says NDVI 0.31 / Severe Stress, while the genuine NDVI mean is 0.55. These seeded values look real and contradict the genuine panel. Label that metadata as sample, or drop the dataset/acquisition fields.",
+        "The genuine images are about 26x26 native pixels (a 0.76 ha farm), upscaled to about 520px wide. They look very blocky. Consider a smaller max-width, or a larger buffer region for context.",
+        "The gee-start and gee-end date inputs use the native browser date picker, not the shadcn calendar used elsewhere."
+      ]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_gee_observation.py", "/app/test_reports/pytest/pytest_gee_obs.xml"],
+  "action_items": [
+    "Optional: when picking the best scene, prefer the most recent usable scene over the lowest cloud %.",
+    "Optional: separate the no-data message for 0 candidates.",
+    "Optional: mark the SAMPLE gallery's dataset/acquisition metadata and the AI NDVI clearly as sample, so they don't contradict the genuine panel."
+  ],
+  "critical_code_review_comments": [
+    "routes_gee.py: in _query, sorted(usable, key=(cloud, -t)) favours older, clearer scenes.",
+    "routes_gee.py: the cache key includes end, which defaults to today, so the cache only lives for one day per default range. This is fine, but the cache grows unbounded and has no TTL index.",
+    "GeeObservation.jsx: the Fetch button always sends refresh=true, so every click forces a new EE query. This is fine, but there is no way to fetch a cached result for a custom range."
+  ],
+  "updated_files": ["/app/backend/tests/test_gee_observation.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "None. The gee_observations cache docs were created by the endpoint itself for FARM-NSK-0001, 0002 and 0010.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Login: POST /api/auth/login {portal:'insurance', institution_code:'AIC-MAHA-089', employee_id:'INS-4402', password:'Insure@123'}. The EE observations are cached in db.gee_observations, so later calls return provenance cached. Run with: pytest tests/test_gee_observation.py -p no:xdist -o addopts=''."
+}
