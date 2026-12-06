@@ -15,6 +15,7 @@ function Monitoring({ farmId, onRun }) {
   const run = async (s) => {
     try {
       const { data } = await api.post(`/insurance/monitoring/${s.id}/run`);
+      if (data.message) toast.info(data.message);
       toast.success(`Check complete (${data.mode}): ${data.new_acquisitions} new acquisitions, ${data.usable} usable · ${data.category}${data.alert_created ? ` · alert ${data.alert_created} created` : ""}`);
       load(); onRun?.(s.farm_id);
     } catch (e) { toast.error(errMsg(e)); }

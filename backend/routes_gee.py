@@ -69,7 +69,7 @@ def _render(arrs: dict) -> tuple:
     return tuple(out)
 
 
-def _query(geojson: dict, start: str, end: str) -> dict:
+def _query(geojson: dict, start: str, end: str, with_image: bool = True) -> dict:
     import ee
     gee._init()
     geom = ee.Geometry(geojson)
@@ -83,6 +83,9 @@ def _query(geojson: dict, start: str, end: str) -> dict:
     pool = [r for r in usable if r["cloud"] < 20] or usable
     best = max(pool, key=lambda r: r["t"])
     best["id"] = best["id"] if best["id"].startswith(S2_DATASET) else f"{S2_DATASET}/{best['id']}"
+    if not with_image:
+        out["best"] = best
+        return out
     img = ee.Image(best["id"])
     region = geom.buffer(60).bounds()
     inpoly = ee.Image.constant(1).clip(geom).unmask(0).rename("inpoly")
@@ -182,3 +185,28 @@ async def gee_verify(farm_id: str, image_id: str, acquisition_date: str | None =
         sm = cached["result"]["ndvi"]["mean"]
         checks.append({"check": "Independently recomputed mean NDVI matches stored value (±0.005)", "passed": abs(sm - v["mean"]) <= 0.005, "stored": sm, "recomputed": round(v["mean"], 4)})
     return {"farm_id": farm_id, "image_id": image_id, "acquisition_timestamp": v["acquired"], "verified": all(c["passed"] for c in checks), "checks": checks}
+
+
+def valid_polygon(geom) -> bool:
+    try:
+        ring = geom["coordinates"][0]
+        return geom["type"] == "Polygon" and len(ring) >= 4 and all(-180 <= x <= 180 and -90 <= y <= 90 for x, y in ring)
+    except Exception:
+        return False
+
+
+async def genuine_observation(farm: dict, start: str, end: str):
+    """Returns (observation_dict | None, info). Raises RuntimeError with a safe message if Earth Engine fails."""
+    try:
+        q = await asyncio.wait_for(asyncio.to_thread(_query, farm["geometry"], start, end, False), timeout=90)
+    except Exception as ex:
+        msg = str(ex).replace(gee.key_json or "\0", "[redacted]").replace(gee.account or "\0", "[service-account]")[:200]
+        raise RuntimeError(f"Earth Engine request failed ({ex.__class__.__name__}): {msg}")
+    if "best" not in q:
+        return None, {"candidates": q["candidates"]}
+    b = q["best"]
+    obs = {"source": "Sentinel-2", "dataset": S2_DATASET, "image_id": b["id"], "acquired": datetime.fromtimestamp(b["t"] / 1000, timezone.utc).date().isoformat(),
+           "acquired_at": datetime.fromtimestamp(b["t"] / 1000, timezone.utc).isoformat(), "cloud_pct": round(b["cloud"], 2), "usable": True,
+           "ndvi": round(b["mean"], 4), "ndvi_min": round(b["min"], 4), "ndvi_max": round(b["max"], 4), "valid_pixels": b["valid"], "total_pixels": b["total"],
+           "bands": "B8, B4 (NDVI); SCL mask", "demo": False, "data_label": "Genuine Sentinel-2 via Earth Engine"}
+    return obs, {"candidates": q["candidates"]}

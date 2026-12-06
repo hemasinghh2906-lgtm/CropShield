@@ -1,12 +1,13 @@
 import random
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from core import db, NOPID, audit, find, new_id, now_iso, one, require
 from engine import analyze, gee, S1_DATASET, S2_DATASET
+from routes_gee import genuine_observation, valid_polygon
 from registry import register_farmer, save_farm
 from scope import insurance_farmer_ids, search_farms, text_query
 from seed import damage_category
@@ -215,20 +216,41 @@ async def run_schedule(sid: str, user=Depends(INS)):
     s = await db.monitoring_schedules.find_one({"id": sid, "institution_id": user["institution_id"]}, NOPID)
     if not s:
         raise HTTPException(404, "Schedule not found")
+    last = (s.get("runs") or [None])[-1]
+    if last and (datetime.now(timezone.utc) - datetime.fromisoformat(last["at"])).total_seconds() < 60:
+        return {**last, "next_check": s["next_check"], "duplicate_suppressed": True, "message": "A check for this farm just ran; showing that result."}
     farm = await db.farms.find_one({"id": s["farm_id"]}, NOPID)
+    if not farm:
+        raise HTTPException(404, f"Farm {s['farm_id']} no longer exists")
     obs = await find("satellite_observations", {"farm_id": farm["id"]}, ("acquired", 1))
     s2 = [o for o in obs if o["source"] == "Sentinel-2"]
     s1 = [o for o in obs if o["source"] == "Sentinel-1"]
     fallback = (date.today() - timedelta(days=30)).isoformat()
     last_ndvi = next((o["ndvi"] for o in reversed(s2) if o.get("ndvi")), None)
+    message = None
     if gee.configured:
-        new = gee.fetch_observations(farm["geometry"], s2[-1]["acquired"] if s2 else fallback, date.today().isoformat())
-        for o in new:
-            o.update({"id": new_id(), "farm_id": farm["id"], "processed": date.today().isoformat()})
+        if not valid_polygon(farm.get("geometry")):
+            raise HTTPException(422, f"Farm {farm['id']} has no valid saved boundary polygon; map the farm boundary first")
+        real = [o["acquired"] for o in s2 if o.get("demo") is False]
+        start = max(real[-1], fallback) if real else fallback
+        try:
+            ob, info = await genuine_observation(farm, start, (date.today() + timedelta(days=1)).isoformat())
+        except RuntimeError as e:
+            raise HTTPException(503, f"{e}. No observation was recorded.")
+        new = []
+        if ob and not await db.satellite_observations.find_one({"farm_id": farm["id"], "image_id": ob["image_id"]}):
+            new = [{**ob, "id": new_id(), "farm_id": farm["id"], "processed": date.today().isoformat()}]
+        elif ob:
+            message = f"No newer acquisition than {ob['acquired']} (already recorded)."
+        else:
+            message = "NO RECENT DATA AVAILABLE: no usable cloud-free Sentinel-2 acquisition over this farm since " + start + "."
     else:
         new = _demo_acquisitions(farm, s2[-1]["acquired"] if s2 else fallback, s1[-1]["acquired"] if s1 else fallback, last_ndvi)
-    if new:
-        await db.satellite_observations.insert_many([dict(o) for o in new])
+    try:
+        if new:
+            await db.satellite_observations.insert_many([dict(o) for o in new])
+    except Exception:
+        raise HTTPException(503, "Could not save the satellite observation. Please retry.")
     rain = await db.rainfall_records.find_one({"village_id": farm["village_id"]}, NOPID)
     a = analyze(farm, obs + new, rain)
     await db.farms.update_one({"id": farm["id"]}, {"$set": {"health": {k: a.get(k) for k in ("category", "health_score", "ndvi", "env_risk_score", "confidence")}}})
@@ -247,7 +269,7 @@ async def run_schedule(sid: str, user=Depends(INS)):
                                            "evidence": a["evidence"], "recommendation": a["recommended_action"], "status": "Open",
                                            "remarks": [], "consent": None, "created_at": now_iso(), "generated_by": "Scheduled monitoring run"})
     run = {"at": now_iso(), "new_acquisitions": len(new), "usable": sum(1 for o in new if o.get("usable")),
-           "category": a["category"], "alert_created": alert_id, "mode": "live" if gee.configured else "demonstration"}
+           "category": a["category"], "alert_created": alert_id, "mode": "live" if gee.configured else "demonstration", "message": message}
     nxt = (date.today() + timedelta(days=s["frequency_days"])).isoformat()
     await db.monitoring_schedules.update_one({"id": sid}, {"$set": {"last_check": now_iso(), "next_check": nxt}, "$push": {"runs": run}})
     return {**run, "next_check": nxt}
