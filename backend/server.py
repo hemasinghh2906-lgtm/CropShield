@@ -17,6 +17,7 @@ import routes_farmer
 import notify
 import routes_compat
 import routes_register
+import routes_gee
 
 app = FastAPI(title="CropShield API", description="Agricultural insurance, lending and satellite monitoring platform", version="1.0",
               docs_url="/api/docs", redoc_url="/api/redoc", openapi_url="/api/openapi.json")
@@ -251,5 +252,6 @@ app.include_router(routes_farmer.router)
 app.include_router(notify.router)
 app.include_router(routes_compat.router)
 app.include_router(routes_register.router)
+app.include_router(routes_gee.router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
                    allow_methods=["*"], allow_headers=["*"])

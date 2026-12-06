@@ -4,6 +4,7 @@ import { Bot, CloudRain, Droplets, Gauge, Leaf, Loader2, Radar, ShieldAlert, Spa
 import { api, errMsg, fdate, HEALTH_COLORS } from "@/lib/api";
 import { Badge, Btn, Card, DemoTag } from "@/components/kit";
 import SatTile from "@/components/SatTile";
+import GeeObservation from "@/components/GeeObservation";
 import { ExportBtns, printReport } from "@/lib/exporting";
 
 const TABS = [
@@ -136,9 +137,10 @@ export default function SatelliteWorkspace({ farmId, decision = true }) {
   return (
     <div className="space-y-5" data-testid="satellite-workspace">
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-2.5 text-xs text-amber-900" data-testid="satellite-mode-banner">
-        <DemoTag text={d.status.mode === "live" ? "LIVE EARTH ENGINE" : "DEMONSTRATION MODE"} />
-        <span>{d.status.message} Backdrop: {d.status.optical_reference}. NDVI/radar renderings are derived from observation values.</span>
+        <DemoTag text={d.status.mode === "live" ? "EARTH ENGINE CONNECTED" : "DEMONSTRATION MODE"} />
+        <span>The genuine farm-specific Sentinel-2 observation is the panel below. The gallery and AI analysis further down use seeded SAMPLE values drawn over a static EOX 2020 basemap mosaic — a basemap, not an observation.</span>
       </div>
+      <GeeObservation farmId={farmId} />
       <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
         <Card testid="satellite-gallery" title={`${d.farm.id} · ${d.farmer?.name}`} subtitle={`${d.farm.village} · ${d.farm.crop} · ${d.farm.area_ha} ha · ${d.farm.survey_no}`}
           action={<ExportBtns testid="farm-report" onPdf={() => printReport({
