@@ -6,6 +6,7 @@ import { Badge, Btn, Card, DemoTag } from "@/components/kit";
 import SatTile from "@/components/SatTile";
 import GeeObservation from "@/components/GeeObservation";
 import GeeHistory from "@/components/GeeHistory";
+import GeeAnalysis from "@/components/GeeAnalysis";
 import { ExportBtns, printReport } from "@/lib/exporting";
 
 const TABS = [
@@ -142,6 +143,7 @@ export default function SatelliteWorkspace({ farmId, decision = true }) {
         </div>
         <GeeObservation farmId={farmId} />
         <GeeHistory farmId={farmId} />
+        <GeeAnalysis farmId={farmId} />
       </div>
     );
   }

@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth";
 
 const METHODS = ["Written consent form", "Recorded verbal consent", "Digital consent"];
 const LV = ["Not verified", "Under review", "Verified (authorised record)", "Rejected"];
+const BTYPES = [["official_cadastral", "Official cadastral boundary"], ["authorized_import", "Authorized imported boundary"], ["farmer_provided", "Farmer-provided boundary"], ["unverified_manual", "Unverified manually mapped boundary"]];
 const EMPTY = { name: "", village: "", taluka: "", district: "Nashik", mobile: "", official_farmer_id: "", crop: "", crop_confirmed_by_farmer: false, survey_no: "", survey_document_ref: "", data_source: "",
   consent: { given: false, method: METHODS[0], date: new Date().toISOString().slice(0, 10), contact_consent: false } };
 const CSV_HEAD = "name,village,taluka,district,mobile,official_farmer_id,crop,crop_confirmed,survey_no,survey_document_ref,consent_given,consent_method,consent_date,contact_consent,data_source";
@@ -36,7 +37,7 @@ export default function PilotFarmers() {
   const [f, setF] = useState(EMPTY);
   const [sel, setSel] = useState(null);
   const [farmSel, setFarmSel] = useState(null);
-  const [b, setB] = useState({ coords: "", gj: "", source: "", confirmed: false });
+  const [b, setB] = useState({ coords: "", gj: "", source: "", confirmed: false, type: "farmer_provided", recorded: "", ref: "" });
   const [csv, setCsv] = useState("");
   const [res, setRes] = useState(null);
   const [lv, setLv] = useState({ status: LV[1], evidence_source: "", evidence_reference: "", remarks: "" });
@@ -56,8 +57,8 @@ export default function PilotFarmers() {
   const saveBoundary = async () => {
     try {
       const geometry = parseBoundary(b.gj, b.coords);
-      const { data } = await api.post(`/pilot/farmers/${sel}/farm`, { geometry, boundary_source: b.source, farmer_confirmed: b.confirmed });
-      toast.success(`Saved ${data.farm_id} · area ${data.area_ha} ha (calculated from polygon)`); setB({ coords: "", gj: "", source: "", confirmed: false }); setFarmSel(data.farm_id); load();
+      const { data } = await api.post(`/pilot/farmers/${sel}/farm`, { geometry, boundary_source: b.source, farmer_confirmed: b.confirmed, boundary_type: b.type, recorded_area_ha: b.recorded ? Number(b.recorded) : null, source_reference: b.ref || null });
+      toast.success(`Saved ${data.farm_id} · area ${data.area_ha} ha (calculated from polygon)`); setB({ coords: "", gj: "", source: "", confirmed: false, type: "farmer_provided", recorded: "", ref: "" }); setFarmSel(data.farm_id); load();
     } catch (ex) { toast.error(ex.response ? errMsg(ex) : ex.message); }
   };
   const importCsv = async () => { try { const { data } = await api.post("/pilot/import/farmers", { csv }); setRes(data); toast.success(`${data.imported} farmer(s) imported`); load(); } catch (ex) { toast.error(errMsg(ex)); } };
@@ -111,6 +112,11 @@ export default function PilotFarmers() {
             <textarea data-testid="pilot-boundary-coords" rows={3} className={`${inputCls} mt-3 font-mono-data text-xs`} placeholder={"latitude, longitude (one corner per line, min 3)"} value={b.coords} onChange={(e) => setB({ ...b, coords: e.target.value })} />
             <textarea data-testid="pilot-boundary-geojson" rows={2} className={`${inputCls} mt-2 font-mono-data text-xs`} placeholder="…or paste a GeoJSON Polygon (used instead of coordinates)" value={b.gj} onChange={(e) => setB({ ...b, gj: e.target.value })} />
             <input data-testid="pilot-boundary-source" className={`${inputCls} mt-2`} placeholder="Boundary source (e.g. walked with GPS app with the farmer)" value={b.source} onChange={(e) => setB({ ...b, source: e.target.value })} />
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              <select data-testid="pilot-boundary-type" className={inputCls} value={b.type} onChange={(e) => setB({ ...b, type: e.target.value })}>{BTYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+              <input data-testid="pilot-boundary-recorded" className={inputCls} placeholder="Recorded area (ha)" inputMode="decimal" value={b.recorded} onChange={(e) => setB({ ...b, recorded: e.target.value })} />
+              <input data-testid="pilot-boundary-ref" className={inputCls} placeholder="Source reference (required if official/authorized)" value={b.ref} onChange={(e) => setB({ ...b, ref: e.target.value })} />
+            </div>
             <div className="mt-2"><Chk id="pilot-boundary-confirmed" checked={b.confirmed} onChange={(v) => setB({ ...b, confirmed: v })}>The farmer confirmed this location and boundary</Chk></div>
             <Btn className="mt-3" onClick={saveBoundary} disabled={!sel} data-testid="pilot-boundary-save"><MapPin className="h-4 w-4" />Save boundary (area is calculated)</Btn>
           </Card>
@@ -142,7 +148,7 @@ export default function PilotFarmers() {
       </Card>
       {active && (
         <>
-          <Card title={`${active.farm_id} · ${active.farmer}`} subtitle={`${active.crop} · ${ha(active.area_ha)} · boundary: ${active.boundary_source}`} testid="pilot-farm-card">
+          <Card title={`${active.farm_id} · ${active.farmer}`} subtitle={`${active.crop} · ${ha(active.area_ha)}${active.recorded_area_ha ? ` (recorded ${active.recorded_area_ha} ha, difference ${active.area_discrepancy_pct}%)` : ""} · ${active.boundary_type_label || "boundary"} · ${active.boundary_source}`} testid="pilot-farm-card">
             <GeoMap farms={[active]} base="sat" height={300} testid="pilot-map" selected={active.farm_id} />
             <p className="mt-2 text-xs text-[#5C6B62]">Map layers are basemaps for orientation only. Observation imagery is shown in the Earth Engine panel below.</p>
             {gov && (

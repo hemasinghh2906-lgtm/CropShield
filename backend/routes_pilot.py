@@ -61,9 +61,16 @@ class PilotFarmerIn(BaseModel):
     consent: ConsentIn
 
 
+BOUNDARY_TYPES = {"official_cadastral": "Official cadastral boundary", "authorized_import": "Authorized imported boundary",
+                  "farmer_provided": "Farmer-provided boundary", "unverified_manual": "Unverified manually mapped boundary"}
+
+
 class BoundaryIn(BaseModel):
     geometry: dict
     boundary_source: str
+    boundary_type: str = "unverified_manual"
+    recorded_area_ha: float | None = None
+    source_reference: str | None = None
     farmer_confirmed: bool = False
     farm_id: str | None = None
     crop: str | None = None
@@ -138,6 +145,10 @@ async def _save_boundary(farmer: dict, b: BoundaryIn, user: dict) -> dict:
         raise HTTPException(400, "The farmer must confirm the location/boundary")
     if not b.boundary_source.strip():
         raise HTTPException(400, "Boundary source is required")
+    if b.boundary_type not in BOUNDARY_TYPES:
+        raise HTTPException(400, f"boundary_type must be one of: {', '.join(BOUNDARY_TYPES)}")
+    if b.boundary_type in ("official_cadastral", "authorized_import") and not (b.source_reference or "").strip():
+        raise HTTPException(400, "Official/authorized boundaries need a source reference (document, dataset or permit)")
     ring = _ring(b.geometry)
     area = polygon_area_ha(ring)
     if not 0.01 <= area <= 200:
@@ -145,6 +156,9 @@ async def _save_boundary(farmer: dict, b: BoundaryIn, user: dict) -> dict:
     lat, lon = sum(p[1] for p in ring[:-1]) / (len(ring) - 1), sum(p[0] for p in ring[:-1]) / (len(ring) - 1)
     fields = {"geometry": {"type": "Polygon", "coordinates": [ring]}, "centroid": [round(lat, 6), round(lon, 6)], "area_ha": area,
               "crop": b.crop or farmer.get("crop") or "Not specified", "boundary_source": b.boundary_source.strip(), "farmer_confirmed_boundary": True,
+              "boundary_type": b.boundary_type, "boundary_type_label": BOUNDARY_TYPES[b.boundary_type], "source_reference": b.source_reference,
+              "recorded_area_ha": b.recorded_area_ha,
+              "area_discrepancy_pct": round((area - b.recorded_area_ha) / b.recorded_area_ha * 100, 1) if b.recorded_area_ha else None,
               "updated_at": now_iso()}
     farm = await db.farms.find_one({"id": b.farm_id, "farmer_id": farmer["id"]}, NOPID) if b.farm_id else None
     if b.farm_id and not farm:
@@ -178,7 +192,8 @@ def _public(f: dict, farms: list, obs: dict) -> dict:
     for fm in farms:
         o = obs.get(fm["id"])
         rows.append({"farm_id": fm["id"], "area_ha": fm.get("area_ha"), "crop": fm.get("crop"), "geometry": fm.get("geometry"), "centroid": fm.get("centroid"),
-                     "boundary_source": fm.get("boundary_source"), "land_verification": fm.get("land_verification"), "survey_no": fm.get("survey_no"),
+                     "boundary_source": fm.get("boundary_source"), "boundary_type_label": fm.get("boundary_type_label"), "recorded_area_ha": fm.get("recorded_area_ha"),
+                     "area_discrepancy_pct": fm.get("area_discrepancy_pct"), "source_reference": fm.get("source_reference"), "land_verification": fm.get("land_verification"), "survey_no": fm.get("survey_no"),
                      "latest_observation": o})
     return {k: f.get(k) for k in ("id", "name", "official_farmer_id", "village", "taluka", "district", "mobile", "crop", "crop_confirmed_by_farmer",
                                   "data_source", "consent", "registration_status", "registered_at", "survey_no", "survey_document_ref")} | {"data_class": "pilot", "farms": rows}
@@ -298,7 +313,7 @@ async def import_geojson(body: dict, user=Depends(WRITE)):
             if not farmer:
                 raise HTTPException(404, f"No pilot farmer with id '{key}'")
             await _get_farmer(farmer["id"], user)
-            r = await _save_boundary(farmer, BoundaryIn(geometry=ft.get("geometry") or {}, boundary_source=p.get("boundary_source", ""),
+            r = await _save_boundary(farmer, BoundaryIn(geometry=ft.get("geometry") or {}, boundary_source=p.get("boundary_source", ""), boundary_type=p.get("boundary_type", "unverified_manual"), recorded_area_ha=p.get("recorded_area_ha"), source_reference=p.get("source_reference"),
                                                          farmer_confirmed=bool(p.get("farmer_confirmed")), crop=p.get("crop")), user)
             out.append({"feature": i, "ok": True, **r})
         except HTTPException as e:

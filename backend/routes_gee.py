@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from core import NOPID, db, now_iso, require
+from core import NOPID, audit, db, new_id, now_iso, require
 from engine import S2_DATASET, gee
 
 router = APIRouter(prefix="/api", tags=["earth-engine"])
@@ -263,3 +263,156 @@ async def gee_history(farm_id: str, start: str | None = None, end: str | None = 
            "vh_db": round(r["vh"], 2) if r.get("vh") is not None else None, "orbit": r.get("orbit")} for r in q["s1"]]
     return {**base, "ee_status": "completed", "message": None if (s2 or s1) else "NO DATA AVAILABLE for this farm in the requested range",
             "sentinel2": sorted(s2, key=lambda x: x["acquired"]), "sentinel1": sorted(s1, key=lambda x: x["acquired"])}
+
+
+# ---------------- weather (CHIRPS + ERA5-Land) ----------------
+CHIRPS, ERA5 = "UCSB-CHG/CHIRPS/DAILY", "ECMWF/ERA5_LAND/DAILY_AGGR"
+
+
+def _weather(geojson: dict) -> dict:
+    import ee
+    gee._init()
+    pt = ee.Geometry(geojson).centroid(1)
+
+    def latest(ds):
+        return ee.Date(ee.ImageCollection(ds).aggregate_max("system:time_start"))
+    lc, le = latest(CHIRPS), latest(ERA5)
+    out = {"chirps_latest": lc.format("YYYY-MM-dd").getInfo(), "era5_latest": le.format("YYYY-MM-dd").getInfo()}
+
+    def window(ds, band, end, days, yrs_back, scale, red):
+        e = end.advance(-yrs_back, "year").advance(1, "day")
+        col = ee.ImageCollection(ds).filterDate(e.advance(-days, "day"), e).select(band)
+        img = col.sum() if red == "sum" else col.mean()
+        return img.reduceRegion(ee.Reducer.mean(), pt, scale).get(band)
+    c_cur = window(CHIRPS, "precipitation", lc, 90, 0, 5566, "sum")
+    c_base = [window(CHIRPS, "precipitation", lc, 90, y, 5566, "sum") for y in range(1, 6)]
+    e_sm = window(ERA5, "volumetric_soil_water_layer_1", le, 30, 0, 11132, "mean")
+    e_sm_base = [window(ERA5, "volumetric_soil_water_layer_1", le, 30, y, 11132, "mean") for y in range(1, 6)]
+    e_tmax = window(ERA5, "temperature_2m_max", le, 30, 0, 11132, "mean")
+    e_pr = window(ERA5, "total_precipitation_sum", le, 30, 0, 11132, "sum")
+    v = ee.Dictionary({"c_cur": c_cur, "c_base": c_base, "e_sm": e_sm, "e_sm_base": e_sm_base, "e_tmax": e_tmax, "e_pr": e_pr}).getInfo()
+    mean = lambda xs: (sum(x for x in xs if x is not None) / len([x for x in xs if x is not None])) if any(x is not None for x in xs) else None
+    cb, sb = mean(v["c_base"]), mean(v["e_sm_base"])
+    out.update({
+        "chirps": {"dataset": CHIRPS, "kind": "Observed (satellite+gauge estimate, ~5.5 km pixel at farm centroid)", "window_days": 90, "window_end": out["chirps_latest"],
+                   "rain_mm": round(v["c_cur"], 1) if v["c_cur"] is not None else None, "baseline_mm_5yr_same_window": round(cb, 1) if cb else None,
+                   "deviation_pct": round((v["c_cur"] - cb) / cb * 100, 1) if cb and v["c_cur"] is not None else None},
+        "era5_land": {"dataset": ERA5, "kind": "Reanalysis (historical model-based, ~11 km pixel; not a forecast)", "window_days": 30, "window_end": out["era5_latest"],
+                      "tmax_mean_c": round(v["e_tmax"] - 273.15, 1) if v["e_tmax"] is not None else None, "precip_mm": round(v["e_pr"] * 1000, 1) if v["e_pr"] is not None else None,
+                      "soil_moisture_m3m3": round(v["e_sm"], 3) if v["e_sm"] is not None else None, "soil_moisture_baseline_5yr": round(sb, 3) if sb else None,
+                      "soil_moisture_deviation_pct": round((v["e_sm"] - sb) / sb * 100, 1) if sb and v["e_sm"] is not None else None}})
+    return out
+
+
+async def _farm_for(farm_id: str, user: dict) -> dict:
+    farm = await db.farms.find_one({"id": farm_id}, NOPID)
+    if not farm or not farm.get("geometry"):
+        raise HTTPException(404, "Farm or its saved polygon not found")
+    await pilot_access(user, farm)
+    return farm
+
+
+async def weather_data(farm: dict, refresh: bool = False) -> dict:
+    key = hashlib.sha1(json.dumps([farm["id"], "weather", farm["geometry"]], sort_keys=True).encode()).hexdigest()
+    hit = None if refresh else await db.gee_weather.find_one({"key": key}, NOPID)
+    if hit and hit["saved_at"][:10] == date.today().isoformat():
+        return {**hit["result"], "provenance": "cached", "cached_at": hit["saved_at"]}
+    try:
+        r = await asyncio.wait_for(asyncio.to_thread(_weather, farm["geometry"]), timeout=90)
+    except Exception as ex:
+        msg = str(ex).replace(gee.key_json or "\0", "[redacted]").replace(gee.account or "\0", "[service-account]")[:200]
+        return {"provenance": "error", "message": f"NO WEATHER DATA: Earth Engine request failed ({ex.__class__.__name__}): {msg}"}
+    r = {**r, "retrieved_at": now_iso(), "farm_id": farm["id"]}
+    await db.gee_weather.update_one({"key": key}, {"$set": {"key": key, "farm_id": farm["id"], "result": r, "saved_at": now_iso()}}, upsert=True)
+    return {**r, "provenance": "genuine"}
+
+
+@router.get("/farms/{farm_id}/gee-weather")
+async def gee_weather(farm_id: str, user=Depends(INST)):
+    return await weather_data(await _farm_for(farm_id, user))
+
+
+# ---------------- AI analysis from real measurements ----------------
+def _med(xs):
+    xs = sorted(xs)
+    return xs[len(xs) // 2] if xs else None
+
+
+async def run_analysis(farm: dict, user: dict) -> dict:
+    end, start = (date.today() + timedelta(days=1)).isoformat(), (date.today() - timedelta(days=365)).isoformat()
+    key = hashlib.sha1(json.dumps([farm["id"], "hist", start[:7], farm["geometry"]], sort_keys=True).encode()).hexdigest()
+    hit = await db.gee_history_cache.find_one({"key": key}, NOPID)
+    if hit and hit["saved_at"][:10] == date.today().isoformat():
+        q = hit["result"]
+    else:
+        try:
+            q = await asyncio.wait_for(asyncio.to_thread(_history, farm["geometry"], start, end), timeout=120)
+        except Exception as ex:
+            raise HTTPException(503, f"Earth Engine request failed ({ex.__class__.__name__}). No analysis was produced.")
+        await db.gee_history_cache.update_one({"key": key}, {"$set": {"key": key, "farm_id": farm["id"], "result": q, "saved_at": now_iso()}}, upsert=True)
+    iso = lambda t: datetime.fromtimestamp(t / 1000, timezone.utc).date().isoformat()
+    s2 = sorted([{"d": iso(r["t"]), "ndvi": r["mean"], "cloud": r["cloud"]} for r in q["s2"] if r.get("total") and r.get("valid") and r["valid"] / r["total"] >= MIN_VALID_FRACTION and r.get("mean") is not None], key=lambda x: x["d"])
+    s1 = sorted([{"d": iso(r["t"]), "vv": r["vv"], "vh": r["vh"]} for r in q["s1"] if r.get("vv") is not None], key=lambda x: x["d"])
+    w = await weather_data(farm)
+    wx_ok = w.get("provenance") in ("genuine", "cached")
+    lim = ["Sentinel-2 is 10 m resolution; small parcels contain few pixels and field edges mix with neighbouring land.",
+           "NDVI changes with crop growth stage and sowing date; a lower NDVI is not by itself proof of damage.",
+           "CHIRPS (~5.5 km) and ERA5-Land (~11 km) describe the surrounding area, not rain measured on the parcel.",
+           "Sentinel-1 values mix ascending and descending passes; backscatter also responds to soil moisture and crop structure.",
+           "This is a risk indicator for field verification only - not a determination of crop loss, disease, land ownership or insurance eligibility."]
+    a = {"id": new_id(), "farm_id": farm["id"], "farmer_id": farm["farmer_id"], "survey_no": farm.get("survey_no"), "area_ha": farm.get("area_ha"),
+         "boundary_type": farm.get("boundary_type_label"), "generated_at": now_iso(), "sources": [S2_DATASET, "COPERNICUS/S1_GRD", CHIRPS, ERA5], "limitations": lim,
+         "counts": {"sentinel2_usable": len(s2), "sentinel1": len(s1)}}
+    if wx_ok and s2 and w["chirps"].get("window_end") and w["chirps"]["window_end"] < s2[-1]["d"]:
+        lag = (date.fromisoformat(s2[-1]["d"]) - date.fromisoformat(w["chirps"]["window_end"])).days
+        if lag > 20:
+            lim.insert(0, f"CHIRPS rainfall data ends {w['chirps']['window_end']}, {lag} days before the latest NDVI observation; rainfall comparison covers an earlier period.")
+    if len(s2) < 3:
+        a.update(risk="Insufficient Data", risk_score=None, confidence=20, anomaly="Fewer than 3 usable Sentinel-2 acquisitions in the last 12 months", evidence=[],
+                 recommended="Wait for more cloud-free acquisitions or arrange a field visit.", ndvi=None, weather=w if wx_ok else None)
+    else:
+        last, prev = s2[-1], s2[:-1][-5:]
+        base = sum(p["ndvi"] for p in prev) / len(prev)
+        dec = (base - last["ndvi"]) / base * 100 if base > 0 else 0
+        ev, score, flags = [f"Latest usable Sentinel-2 NDVI {last['ndvi']:.3f} on {last['d']} vs mean {base:.3f} of previous {len(prev)} usable acquisitions ({dec:+.1f}% change)."], 0, []
+        if dec >= 30: score += 2; flags.append("Marked vegetation decline")
+        elif dec >= 15: score += 1; flags.append("Moderate vegetation decline")
+        radar = None
+        if len(s1) >= 3:
+            lv, pv = s1[-1], _med([x["vv"] for x in s1[:-1]])
+            radar = {"latest_vv_db": round(lv["vv"], 2), "latest_vh_db": round(lv["vh"], 2) if lv["vh"] is not None else None, "date": lv["d"], "median_previous_vv_db": round(pv, 2), "delta_vv_db": round(lv["vv"] - pv, 2)}
+            ev.append(f"Sentinel-1 VV {radar['latest_vv_db']} dB on {lv['d']} vs median {radar['median_previous_vv_db']} dB ({radar['delta_vv_db']:+.2f} dB).")
+            if lv["vv"] < -18 or lv["vv"] - pv <= -3: score += 1; flags.append("Radar backscatter drop consistent with possible surface water")
+        rain = None
+        if wx_ok and w["chirps"].get("deviation_pct") is not None:
+            rain = w["chirps"]["deviation_pct"]
+            ev.append(f"CHIRPS observed rainfall {w['chirps']['rain_mm']} mm in 90 days to {w['chirps']['window_end']} vs 5-year same-window mean {w['chirps']['baseline_mm_5yr_same_window']} mm ({rain:+.1f}%).")
+            sm = w["era5_land"].get("soil_moisture_deviation_pct")
+            if sm is not None:
+                ev.append(f"ERA5-Land reanalysis soil moisture {w['era5_land']['soil_moisture_m3m3']} m3/m3 ({sm:+.1f}% vs 5-year mean), mean daily max {w['era5_land']['tmax_mean_c']} C.")
+            if rain <= -25 and (dec >= 10 or (sm is not None and sm <= -15)): score += 1; flags.append("Possible drought stress (rainfall deficit with vegetation/soil-moisture decline)")
+            if rain >= 40 and dec >= 10: score += 1; flags.append("Possible excess-water stress (rainfall surplus with vegetation decline)")
+        series = [{"date": x["d"], "ndvi": round(x["ndvi"], 3)} for x in s2]
+        conf = min(85, 40 + min(len(s2), 10) * 4 + (8 if len(s1) >= 3 else 0) + (8 if rain is not None else 0))
+        risk = "High" if score >= 3 else "Moderate" if score >= 1 else "Low"
+        a.update(risk=risk, risk_score=score, confidence=conf, anomaly="; ".join(flags) or "No anomaly detected in the retrieved measurements", evidence=ev,
+                 ndvi={"latest": round(last["ndvi"], 3), "latest_date": last["d"], "baseline_mean": round(base, 3), "change_pct": round(-dec, 1), "series": series},
+                 radar=radar, weather=w if wx_ok else None,
+                 recommended="Field verification recommended within 7 days: inspect crop condition and water status." if risk in ("Moderate", "High") else "No urgent action. Continue routine monitoring.")
+    health = {"Low": "Normal", "Moderate": "Moderate Stress", "High": "Severe Stress", "Insufficient Data": "Insufficient Data"}[a["risk"]]
+    await db.ai_analyses.insert_one(dict(a))
+    await db.farms.update_one({"id": farm["id"]}, {"$set": {"health": {"category": health, "health_score": None, "ndvi": (a.get("ndvi") or {}).get("latest"),
+                                                                       "source": "AI analysis from genuine Earth Engine observations", "at": a["generated_at"]}}})
+    await audit(user, "run_ai_analysis", "farm", farm["id"], a["risk"])
+    return a
+
+
+@router.post("/farms/{farm_id}/ai-analysis")
+async def ai_analysis(farm_id: str, user=Depends(require("insurance", "bank", "government"))):
+    return await run_analysis(await _farm_for(farm_id, user), user)
+
+
+@router.get("/farms/{farm_id}/ai-analysis")
+async def ai_analysis_last(farm_id: str, user=Depends(INST)):
+    await _farm_for(farm_id, user)
+    return await db.ai_analyses.find_one({"farm_id": farm_id}, NOPID, sort=[("generated_at", -1)]) or {"message": "No analysis run yet"}
