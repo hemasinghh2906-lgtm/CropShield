@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from starlette.middleware.cors import CORSMiddleware
 
 from core import db, NOPID, audit, create_token, get_user, hash_password, new_id, now_iso, require, verify_password, find
-from engine import analyze, ai_summary, satellite_status, weather_for
+from engine import analyze, ai_summary, satellite_status, weather_for, gee
 from seed import seed
 import routes_insurance
 import routes_bank
@@ -160,6 +160,28 @@ async def logout(user=Depends(get_user)):
 @api.get("/")
 async def root():
     return {"app": "CropShield", "docs": "/docs", "satellite": satellite_status()}
+
+
+@api.get("/gee/status")
+async def gee_status():
+    import asyncio
+    out = {"authenticated": False, "project_configured": bool(gee.project), "connection_status": "not_configured", "error": None}
+    if not gee.configured:
+        out["error"] = "Earth Engine credentials are not fully configured."
+        return out
+
+    def probe():
+        import ee
+        gee._init()
+        return ee.Image("USGS/SRTMGL1_003").reduceRegion(ee.Reducer.first(), ee.Geometry.Point([73.79, 20.0]), 30).getInfo()
+
+    try:
+        await asyncio.wait_for(asyncio.to_thread(probe), timeout=40)
+        out.update(authenticated=True, connection_status="connected")
+    except Exception as e:
+        msg = str(e).replace(gee.key_json or "\0", "[redacted]").replace(gee.account or "\0", "[service-account]")
+        out.update(connection_status="failed", error=f"{e.__class__.__name__}: {msg[:300]}")
+    return out
 
 
 @api.get("/satellite/status")
