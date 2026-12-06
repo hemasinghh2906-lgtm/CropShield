@@ -1,0 +1,31 @@
+# CropShield — PRD
+
+## Original problem statement
+"Build a landing page: CROPSHIELD — COMPLETE HACKATHON DEVELOPMENT MASTER PROMPT — AI-Powered Agricultural Insurance, Satellite Monitoring & Farm Intelligence Platform" (full brief in conversation): exactly four portals (Insurance, Bank, Government, Farmer) on a centred 2×2 "Choose Your Portal" landing (emoji + name only), four separate logins, fixed sidebar/header dashboards with exact sidebar orders, Nashik geographical maps, farm boundary mapping, Sentinel-1/Sentinel-2 satellite monitoring with explainable AI analysis, damage alerts, combined Claims & Payments (simulated payments), bank loans/verification/active loans, government registration/land verification/village monitoring & disaster risk with vegetation trends, view-only multilingual (Hindi/Marathi/English) farmer portal, SMS + prerecorded voice + IVR consent (simulated), GEE-ready architecture, PostGIS-ready DB, seeded synthetic data, every visible control functional.
+
+User choices: MongoDB with GeoJSON farm shapes + PostGIS schema file; rule-based AI engine + Claude-written summaries; live Open-Meteo forecast.
+
+## Architecture
+- Frontend: React 19 (CRA), Tailwind, shadcn, react-leaflet (OSM / Esri imagery / EOX Sentinel-2 cloudless layers), Recharts, framer-motion, Lenis.
+- Backend: FastAPI modules — core.py (auth/JWT/bcrypt/audit), engine.py (GEE connector, Open-Meteo, AI engine, Claude summary), seed.py, registry.py, scope.py (institution scoping), routes_insurance/bank/gov/farmer.py, notify.py, templates_i18n.py.
+- DB: MongoDB (2dsphere on farms.geometry); backend/db/postgis_schema.sql migration target; docker-compose.yml, Dockerfiles, .env.example, README.
+- Voice: 34 prerecorded Hindi/Marathi MP3s in frontend/public/voice.
+
+## Personas
+Insurance field/claims officer · Bank agri-loan officer · Taluka agriculture officer · Farmer (low digital literacy, Hindi/Marathi).
+
+## Implemented (2026-12-06)
+- Landing (kinetic hero, marquee, 2×2 portal grid incl. phones), 4 login pages (invalid-credential messages, lockout, forgot/reset with demo token, farmer OTP demo), protected routes, logout, session expiry.
+- Insurance: clickable 10-card overview + interactive charts + map + claims needing attention; Farmers directory (6 cols) + profile + registration; Farm Mapping (search village/Gat/locality, satellite layer, draw/edit/delete polygon, manual coords, GeoJSON import, area, save → Farm ID + policy); Satellite Monitoring (search, gallery S2/S1/NDVI/Landsat, metadata, AI panel, decision support, comparison, Claude summary, monitoring schedules + run); Damage Alerts (filters, evidence, actions, remarks); Claims & Payments (create, review, verification, approve, reject w/ reason, simulated payment, history); Notifications (templates, language preview, prerecorded audio, SMS/voice, delivery log, retry, IVR responses update alerts).
+- Bank: overview cards/charts/map, loan applications review/approve/reject/activate, Farmer & Farm Verification (view-only map + satellite workspace), Active Loans (only Active), notifications.
+- Government: overview with vegetation trend + clickable charts + map, farmer registration (dup prevention, Farmer ID), Land Verification & Regional Map, Village Monitoring & Disaster Risk (live Open-Meteo, labelled data types, AI narrative), notifications + village advisory.
+- Farmer: overview, My Farm map, Insurance & Claim Status, Loan Status, Crop Health, view-only Notifications, hi/mr/en.
+- Backend permission checks + institution isolation verified by curl.
+
+## Backlog
+- P0: Connect Google Earth Engine credentials (GEE_SERVICE_ACCOUNT / GEE_PRIVATE_KEY_JSON).
+- P1: Real SMS/voice provider (e.g. Twilio/Exotel) replacing simulation; real CHIRPS/ERA5 rainfall normals; platform cron for monitoring schedules.
+- P2: PostgreSQL/PostGIS runtime migration; official cadastral boundary import; bank-side loan application intake form.
+
+## Next tasks
+GEE connection, telephony provider, scheduled monitoring cron.

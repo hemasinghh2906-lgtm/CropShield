@@ -1,0 +1,21 @@
+services:
+  mongo:
+    image: mongo:7
+    volumes: ["mongo_data:/data/db"]
+  postgis:
+    image: postgis/postgis:16-3.4
+    environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-change-me}", POSTGRES_DB: cropshield }
+    volumes: ["./backend/db/postgis_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql", "pg_data:/var/lib/postgresql/data"]
+    profiles: ["postgis"]
+  backend:
+    build: ./backend
+    env_file: ./backend/.env
+    ports: ["8001:8001"]
+    depends_on: [mongo]
+  frontend:
+    build:
+      context: ./frontend
+      args: { REACT_APP_BACKEND_URL: "${REACT_APP_BACKEND_URL:-http://localhost:8001}" }
+    ports: ["3000:80"]
+    depends_on: [backend]
+volumes: { mongo_data: {}, pg_data: {} }

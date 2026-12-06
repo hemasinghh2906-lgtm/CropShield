@@ -1,116 +1,215 @@
-import asyncio
-from contextlib import suppress
-from fastapi import FastAPI, APIRouter, Query
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-from pymongo import ASCENDING, DESCENDING, IndexModel
-import os
 import logging
-from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
-import uuid
-from datetime import datetime, timezone
+import os
+import secrets
+from datetime import datetime, timezone, timedelta
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from pydantic import BaseModel
+from starlette.middleware.cors import CORSMiddleware
+
+from core import db, NOPID, audit, create_token, get_user, hash_password, new_id, now_iso, require, verify_password, find
+from engine import analyze, ai_summary, satellite_status, weather_for
+from seed import seed
+import routes_insurance
+import routes_bank
+import routes_gov
+import routes_farmer
+import notify
+
+app = FastAPI(title="CropShield API", description="Agricultural insurance, lending and satellite monitoring platform", version="1.0",
+              docs_url="/api/docs", redoc_url="/api/redoc", openapi_url="/api/openapi.json")
+api = APIRouter(prefix="/api")
+logger = logging.getLogger("cropshield")
+INSTITUTIONAL = ("insurance", "bank", "government")
 
 
-ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
-
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
-
-# One entry per collection: every field a route filters, sorts or dedupes on. Add the index in the same edit as the query.
-INDEXES: dict[str, list[IndexModel]] = {
-    "status_checks": [
-        IndexModel([("id", ASCENDING)], name="id", unique=True),
-        IndexModel([("timestamp", DESCENDING)], name="timestamp_desc"),
-    ],
-}
+class LoginIn(BaseModel):
+    portal: str
+    institution_code: str | None = None
+    employee_id: str | None = None
+    identifier: str | None = None
+    password: str | None = None
+    otp: str | None = None
 
 
-async def ensure_indexes() -> None:
-    for collection, models in INDEXES.items():
-        for model in models:  # one at a time so a bad spec skips only itself
-            try:
-                await db[collection].create_indexes([model])
-            except Exception as exc:  # never block boot on an index; the log line names what to fix
-                logging.getLogger(__name__).error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
-
-# Create the main app without a prefix
-app = FastAPI()
-
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
+class OtpIn(BaseModel):
+    identifier: str
 
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+class ForgotIn(BaseModel):
+    portal: str
+    institution_code: str | None = None
+    employee_id: str | None = None
+    identifier: str | None = None
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
+class ResetIn(BaseModel):
+    token: str
+    new_password: str
+
+
+async def _find_login_user(portal, institution_code=None, employee_id=None, identifier=None):
+    if portal == "farmer":
+        ident = (identifier or "").strip().upper()
+        q = {"role": "farmer", "$or": [{"farmer_id": ident}, {"mobile": (identifier or "").strip()}]}
+    else:
+        inst = await db.institutions.find_one({"code": (institution_code or "").strip().upper(), "type": portal}, NOPID)
+        if not inst:
+            return None
+        q = {"role": portal, "institution_id": inst["id"], "employee_id": (employee_id or "").strip().upper()}
+    user = await db.users.find_one(q, NOPID)
+    return {k: v for k, v in user.items() if k != "_id"} if user else None
+
+
+def _public_user(u, inst=None):
+    out = {k: u.get(k) for k in ("id", "name", "role", "employee_id", "designation", "farmer_id", "institution_id")}
+    out["institution"] = {"code": inst["code"], "name": inst["name"]} if inst else None
+    return out
+
+
+@api.post("/auth/login")
+async def login(body: LoginIn, request: Request):
+    if body.portal not in ("insurance", "bank", "government", "farmer"):
+        raise HTTPException(400, "Unknown portal")
+    ident = f"{request.client.host}:{body.portal}:{body.institution_code}:{body.employee_id or body.identifier}"
+    att = await db.login_attempts.find_one({"identifier": ident})
+    if att and att.get("count", 0) >= 5 and att.get("until", "") > now_iso():
+        raise HTTPException(429, "Too many failed attempts. Try again in 15 minutes.")
+    user = await _find_login_user(body.portal, body.institution_code, body.employee_id, body.identifier)
+    ok = False
+    if user and body.otp:
+        rec = await db.otp_codes.find_one({"user_id": user["id"], "code": body.otp, "used": False})
+        ok = bool(rec and rec["expires_at"] > now_iso())
+        if ok:
+            await db.otp_codes.update_one({"user_id": user["id"], "code": body.otp}, {"$set": {"used": True}})
+    elif user and body.password:
+        ok = verify_password(body.password, user["password_hash"])
+    await db.login_logs.insert_one({"id": new_id(), "portal": body.portal, "user_id": user["id"] if user else None,
+                                    "success": ok, "ip": request.client.host, "at": now_iso()})
+    if not ok:
+        until = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
+        await db.login_attempts.update_one({"identifier": ident}, {"$inc": {"count": 1}, "$set": {"until": until}}, upsert=True)
+        raise HTTPException(401, "Invalid credentials. Please check your details and try again.")
+    await db.login_attempts.update_one({"identifier": ident}, {"$set": {"count": 0}})
+    inst = await db.institutions.find_one({"id": user.get("institution_id")}, NOPID) if user.get("institution_id") else None
+    return {"token": create_token(user), "user": _public_user(user, inst)}
+
+
+@api.post("/auth/otp/request")
+async def otp_request(body: OtpIn):
+    user = await _find_login_user("farmer", identifier=body.identifier)
+    if not user:
+        raise HTTPException(404, "No farmer found with this Farmer ID or mobile number")
+    code = f"{secrets.randbelow(900000) + 100000}"
+    await db.otp_codes.insert_one({"user_id": user["id"], "code": code, "used": False,
+                                   "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()})
+    await db.sms_logs.insert_one({"id": new_id(), "farmer_id": user["farmer_id"], "type": "otp", "status": "Delivered (simulated)", "at": now_iso()})
+    return {"sent": True, "demo_otp": code, "note": "Demo mode: SMS is simulated, so the OTP is shown here."}
+
+
+@api.post("/auth/forgot-password")
+async def forgot(body: ForgotIn):
+    user = await _find_login_user(body.portal, body.institution_code, body.employee_id, body.identifier)
+    if not user:
+        return {"requested": True, "demo_token": None, "message": "If the account exists, a reset request has been recorded."}
+    token = secrets.token_urlsafe(24)
+    await db.password_reset_tokens.insert_one({"token": token, "user_id": user["id"], "used": False,
+                                               "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()})
+    logger.info("Password reset token for %s: %s", user["id"], token)
+    return {"requested": True, "demo_token": token, "message": "Reset request recorded. Demo mode: use the token below to set a new password."}
+
+
+@api.post("/auth/reset-password")
+async def reset(body: ResetIn):
+    if len(body.new_password) < 8:
+        raise HTTPException(400, "Password must be at least 8 characters")
+    rec = await db.password_reset_tokens.find_one({"token": body.token, "used": False})
+    if not rec or rec["expires_at"] < now_iso():
+        raise HTTPException(400, "Reset token is invalid or expired")
+    await db.users.update_one({"id": rec["user_id"]}, {"$set": {"password_hash": hash_password(body.new_password)}})
+    await db.password_reset_tokens.update_one({"token": body.token}, {"$set": {"used": True}})
+    return {"reset": True}
+
+
+@api.get("/auth/me")
+async def me(user=Depends(get_user)):
+    inst = await db.institutions.find_one({"id": user.get("institution_id")}, NOPID) if user.get("institution_id") else None
+    return _public_user(user, inst)
+
+
+@api.post("/auth/logout")
+async def logout(user=Depends(get_user)):
+    await audit(user, "logout", "user", user["id"])
+    return {"ok": True}
+
+
+@api.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"app": "CropShield", "docs": "/docs", "satellite": satellite_status()}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks(limit: int = Query(20, ge=1, le=100)):
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+@api.get("/satellite/status")
+async def sat_status(user=Depends(require(*INSTITUTIONAL))):
+    return satellite_status()
 
-# Include the router in the main app
-app.include_router(api_router)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+@api.get("/villages")
+async def villages(user=Depends(require(*INSTITUTIONAL))):
+    return await find("villages", {}, ("name", 1))
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+
+@api.get("/weather")
+async def weather(lat: float, lon: float, user=Depends(require(*INSTITUTIONAL))):
+    return await weather_for(lat, lon)
+
+
+async def farm_bundle(farm_id: str):
+    farm = await db.farms.find_one({"id": farm_id}, NOPID)
+    if not farm:
+        raise HTTPException(404, "Farm not found")
+    obs = await find("satellite_observations", {"farm_id": farm_id}, ("acquired", -1))
+    rain = await db.rainfall_records.find_one({"village_id": farm["village_id"]}, NOPID)
+    farmer = await db.farmers.find_one({"id": farm["farmer_id"]}, NOPID)
+    return farm, farmer, obs, rain, analyze(farm, obs, rain)
+
+
+@api.get("/farms/{farm_id}/satellite")
+async def farm_satellite(farm_id: str, user=Depends(require(*INSTITUTIONAL))):
+    farm, farmer, obs, rain, analysis = await farm_bundle(farm_id)
+    return {"farm": farm, "farmer": farmer, "observations": obs, "rainfall": rain, "analysis": analysis, "status": satellite_status()}
+
+
+@api.post("/farms/{farm_id}/ai-summary")
+async def farm_ai_summary(farm_id: str, user=Depends(require(*INSTITUTIONAL))):
+    farm, farmer, obs, rain, a = await farm_bundle(farm_id)
+    facts = {k: a.get(k) for k in ("category", "ndvi", "baseline_ndvi", "decline_pct", "trend", "drought_stress",
+                                    "flood_damage", "rainfall_deviation_pct", "confidence", "observations_used")}
+    facts.update({"crop": farm["crop"], "village": farm["village"], "data_mode": "synthetic demonstration" if a.get("demo") else "live"})
+    try:
+        text = await ai_summary("farm", farm_id, facts)
+    except Exception as e:
+        raise HTTPException(503, f"AI summary unavailable right now ({e.__class__.__name__}). Rule-based analysis is still shown.")
+    return {"summary": text, "model": "Claude Sonnet 5.5", "generated_from": facts}
+
 
 @app.on_event("startup")
-async def start_index_build():
-    app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+async def startup():
+    await db.farms.create_index([("geometry", "2dsphere")])
+    for coll, field in [("farms", "id"), ("farmers", "id"), ("users", "id"), ("damage_alerts", "id"), ("insurance_claims", "id"),
+                        ("loan_applications", "id"), ("villages", "id")]:
+        await db[coll].create_index(field, unique=True)
+    for coll, field in [("satellite_observations", "farm_id"), ("insurance_policies", "institution_id"), ("notifications", "farmer_id"),
+                        ("login_attempts", "identifier"), ("farms", "farmer_id"), ("loan_applications", "bank_id")]:
+        await db[coll].create_index(field)
+    if await seed():
+        logger.info("Seeded CropShield demonstration dataset")
 
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    app.state.index_task.cancel()  # stop a build still running before its client closes
-    with suppress(asyncio.CancelledError):
-        await app.state.index_task
-    client.close()
+
+app.include_router(api)
+app.include_router(routes_insurance.router)
+app.include_router(routes_bank.router)
+app.include_router(routes_gov.router)
+app.include_router(routes_farmer.router)
+app.include_router(notify.router)
+app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
+                   allow_methods=["*"], allow_headers=["*"])

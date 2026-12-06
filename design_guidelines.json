@@ -1,0 +1,230 @@
+{
+  "project_name": "CropShield",
+  "app_type": "saas_app_and_multi_portal_dashboard",
+  "emotional_archetype": "ARCHETYPE 1: ORGANIC & EARTHY (Deep Forest Tech & Precision Agriculture)",
+  "color_palette": {
+    "deep_forest_green": "#133E2B",
+    "deep_forest_green_darker": "#0B261A",
+    "soft_agricultural_green": "#4E8D68",
+    "soft_agri_light": "#EAF4EE",
+    "pure_white": "#FFFFFF",
+    "light_grey": "#F4F6F5",
+    "light_grey_border": "#E2E8E5",
+    "neutral_dark": "#18241D",
+    "neutral_muted": "#5C6B62",
+    "status_healthy_success": "#2E7D32",
+    "status_warning_moderate": "#E65100",
+    "status_danger_alert": "#C62828",
+    "status_info_bank": "#1565C0",
+    "golden_harvest": "#F9A825"
+  },
+  "typography": {
+    "headings": "Outfit, 'Cabinet Grotesk', system-ui, sans-serif",
+    "body": "Plus Jakarta Sans, -apple-system, sans-serif",
+    "monospace": "JetBrains Mono, ui-monospace, monospace",
+    "hierarchy": {
+      "landing_title": "text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-[#133E2B]",
+      "section_heading": "text-2xl sm:text-3xl font-semibold tracking-tight text-[#18241D]",
+      "card_heading": "text-lg sm:text-xl font-semibold text-[#18241D]",
+      "body_text": "text-sm sm:text-base text-[#5C6B62] leading-relaxed",
+      "caption": "text-xs font-medium uppercase tracking-[0.15em] text-[#4E8D68]"
+    }
+  },
+  "layout_architecture": {
+    "landing_page": {
+      "header": "Clean glassmorphic header with CropShield logo, live satellite status indicator badge (Sentinel-2 / Landsat-9 Active), quick language toggle, and documentation/help modal trigger.",
+      "hero_section": "Kinetic hero with masked line-by-line reveal: 'Autonomous Crop Intelligence & Precision Settlement'. Overline: 'SATELLITE NDVI + SAR DAMAGE VERIFICATION'.",
+      "portal_selection": {
+        "heading": "Choose Your Portal",
+        "description_allowed_in_header": false,
+        "grid_layout": "Strict symmetric 2x2 centered grid (grid-cols-1 sm:grid-cols-2 max-w-2xl mx-auto gap-6 sm:gap-8)",
+        "cards": [
+          {
+            "id": "insurance",
+            "row": 1,
+            "col": 1,
+            "emoji": "🛡️",
+            "name": "Insurance Portal",
+            "rule": "Cards show ONLY emoji + name, NO descriptions",
+            "target_path": "/login/insurance",
+            "role": "insurance"
+          },
+          {
+            "id": "bank",
+            "row": 1,
+            "col": 2,
+            "emoji": "🏦",
+            "name": "Bank Portal",
+            "rule": "Cards show ONLY emoji + name, NO descriptions",
+            "target_path": "/login/bank",
+            "role": "bank"
+          },
+          {
+            "id": "government",
+            "row": 2,
+            "col": 1,
+            "emoji": "⚖️",
+            "name": "Government Portal",
+            "rule": "Cards show ONLY emoji + name, NO descriptions",
+            "target_path": "/login/government",
+            "role": "government"
+          },
+          {
+            "id": "farmer",
+            "row": 2,
+            "col": 2,
+            "emoji": "👨‍🌾",
+            "name": "Farmer Portal",
+            "rule": "Cards show ONLY emoji + name, NO descriptions",
+            "target_path": "/login/farmer",
+            "role": "farmer"
+          }
+        ],
+        "card_styling": "Aspect-ratio square or solid rectangular card (p-8 sm:p-10), bg-white border border-[#E2E8E5] hover:border-[#133E2B] hover:shadow-xl hover:-translate-y-1 transition-all duration-200 rounded-2xl flex flex-col items-center justify-center text-center cursor-pointer group"
+      },
+      "editorial_ribbon": "Slow drifting marquee (react-fast-marquee or CSS marquee) showing: '🛰️ Sentinel-2 MSI Multi-spectral Bands' • '🌾 PMFBY Automated Claim Settlement' • '📍 Nashik District Grape & Onion Corridor' • '🌦️ GFS Precipitation & Flood Forecasting' • '⚡ Automated KCC Loan Underwriting'."
+    },
+    "login_pages": {
+      "common_elements": [
+        "Consistent CropShield green header and brand icon",
+        "Role-specific badge & distinct portal illustration/accent tint",
+        "'Back to Portal Selection' button linking back to landing",
+        "'Forgot Password / Credentials' interactive dialog/modal",
+        "Demo 'One-Click Instant Login' buttons for testing"
+      ],
+      "forms": {
+        "insurance": {
+          "fields": ["Institution ID (e.g. AIC-MAHA-089)", "Employee ID (e.g. INS-4402)", "Password"],
+          "title": "Crop Insurance Underwriting Login",
+          "accent_color": "#133E2B"
+        },
+        "bank": {
+          "fields": ["Bank Institution ID (e.g. SBI-AGRI-NSK-01)", "Employee ID (e.g. BNK-8812)", "Password"],
+          "title": "Agricultural Bank & Loan Desk Login",
+          "accent_color": "#1565C0"
+        },
+        "government": {
+          "fields": ["Department ID (e.g. MAHA-AGRI-DEPT-07)", "Employee ID (e.g. GOV-REV-204)", "Password"],
+          "title": "State Agriculture & Revenue Portal Login",
+          "accent_color": "#B7791F"
+        },
+        "farmer": {
+          "fields": ["Farmer ID or Mobile Number", "Password or 6-digit OTP"],
+          "language_selector": ["English", "हिन्दी (Hindi)", "मराठी (Marathi)"],
+          "title": "किसान मित्र / शेतकरी पोर्टल Login",
+          "accent_color": "#2E7D32",
+          "otp_toggle": true
+        }
+      }
+    },
+    "dashboards_shell": {
+      "fixed_left_sidebar": "width: 260px (desktop), fixed left-0 top-0 bottom-0 bg-[#0B261A] text-white z-40 border-r border-[#133E2B]/40 flex flex-col justify-between",
+      "fixed_top_header": "left-0 md:left-[260px] right-0 top-0 h-16 fixed bg-white/95 backdrop-blur-md border-b border-[#E2E8E5] z-30 px-6 flex items-center justify-between",
+      "content_container": "md:ml-[260px] pt-20 p-6 md:p-8 min-h-screen bg-[#F4F6F5] overflow-y-auto"
+    }
+  },
+  "portal_sidebar_navigation": {
+    "insurance": [
+      {"name": "Overview", "id": "overview", "icon": "LayoutDashboard"},
+      {"name": "Farmers", "id": "farmers", "icon": "Users"},
+      {"name": "Farm Mapping", "id": "farm_mapping", "icon": "MapPin"},
+      {"name": "Satellite Monitoring", "id": "satellite_monitoring", "icon": "Radio"},
+      {"name": "Damage Alerts", "id": "damage_alerts", "icon": "AlertTriangle"},
+      {"name": "Claims & Payments", "id": "claims_payments", "icon": "CreditCard"},
+      {"name": "Notifications", "id": "notifications", "icon": "Bell"}
+    ],
+    "bank": [
+      {"name": "Overview", "id": "overview", "icon": "LayoutDashboard"},
+      {"name": "Loan Applications", "id": "loan_applications", "icon": "FileText"},
+      {"name": "Farmer & Farm Verification", "id": "verification", "icon": "CheckCircle2"},
+      {"name": "Active Loans", "id": "active_loans", "icon": "Briefcase"},
+      {"name": "Notifications", "id": "notifications", "icon": "Bell"}
+    ],
+    "government": [
+      {"name": "Overview", "id": "overview", "icon": "LayoutDashboard"},
+      {"name": "Farmer Registration", "id": "farmer_registration", "icon": "UserPlus"},
+      {"name": "Land Verification & Regional Map", "id": "regional_map", "icon": "Map"},
+      {"name": "Village Monitoring & Disaster Risk", "id": "disaster_risk", "icon": "ShieldAlert"},
+      {"name": "Notifications", "id": "notifications", "icon": "Bell"}
+    ],
+    "farmer": [
+      {"name": "Overview", "id": "overview", "icon": "LayoutDashboard", "hi": "डैशबोर्ड सारांश", "mr": "एकूण आढावा"},
+      {"name": "My Farm", "id": "my_farm", "icon": "Sprout", "hi": "मेरा खेत", "mr": "माझी शेती"},
+      {"name": "Insurance & Claim Status", "id": "claims", "icon": "ShieldCheck", "hi": "बीमा एवं दावा स्थिति", "mr": "विमा व दावा स्थिती"},
+      {"name": "Loan Status", "id": "loans", "icon": "IndianRupee", "hi": "ऋण स्थिति (KCC)", "mr": "कर्ज स्थिती"},
+      {"name": "Crop Health", "id": "crop_health", "icon": "HeartPulse", "hi": "फसल स्वास्थ्य रिपोर्ट", "mr": "पिक आरोग्य अहवाल"},
+      {"name": "Notifications", "id": "notifications", "icon": "BellRing", "hi": "सूचनाएं एवं संदेश", "mr": "सूचना आणि मेसेज"}
+    ]
+  },
+  "interactive_features_specification": {
+    "maps": {
+      "library": "Leaflet with react-leaflet or OpenLayers / Leaflet CDN wrapper",
+      "default_location": "Nashik District, Maharashtra (Lat: 19.9975, Lng: 73.7898)",
+      "layers": ["Esri Satellite World Imagery (ArcGIS)", "OpenStreetMap Standard Street layer"],
+      "capabilities": [
+        "Farm boundary polygon viewer with NDVI health shading (Green=Healthy, Amber=Stress, Red=Severe Damage)",
+        "Clickable plot polygons showing 7/12 Land Record ID, Farmer Name, Crop Type (Onion, Grapes, Cotton), Area (acres), and Risk Score",
+        "Interactive polygon drawing / land verification toggle for surveyor role"
+      ]
+    },
+    "satellite_gallery_ai_panel": {
+      "layout": "Side-by-side split screen view",
+      "left_panel": "Interactive satellite image selector (True Color RGB, Sentinel-2 False Color Infrared, NDVI Heatmap, SAR Flood Inundation) with opacity comparison slider",
+      "right_panel": "AI Crop Diagnostics Inspector displaying: NDVI Curve (-0.2 to +0.85), Soil Moisture %, Unseasonal Hailstorm Damage Probability (92%), Recommended Payout Amount (₹1,45,000), PMFBY Claim Eligibility (Instant Pass)"
+    },
+    "notification_center_with_simulation": {
+      "channels": ["In-App Push Alert", "Simulated SMS Dispatch", "Automated Voice IVR Call (Dialer Audio Simulation)"],
+      "features": [
+        "Triggers live simulated SMS modal with Hindi/Marathi/English translated advisory",
+        "Audio wave visualizer + speech simulation dialog for Automated IVR alert (e.g. 'नाशिक जिल्ह्यात गारपीट इशारा: तात्काळ विमा क्लेम दाखल करा')",
+        "Filter notifications by Severity (High Risk, Payouts, Policy Updates)"
+      ]
+    },
+    "kpi_stat_cards": {
+      "interaction": "Clickable cards that instantly filter tables/views below (e.g. clicking 'Pending Claims: 42' filters the claims table to pending status)"
+    }
+  },
+  "curated_image_assets": {
+    "satellite_farm_aerial": {
+      "url": "https://images.unsplash.com/photo-1535379453347-1ffd615e2e08?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "category": "hero_and_satellite_monitoring",
+      "description": "Aerial view of combine harvester loading corn into tractor trailer, agricultural precision"
+    },
+    "field_crop_rows": {
+      "url": "https://images.unsplash.com/photo-1560493676-04071c5f467b?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "category": "farm_intelligence_and_cards",
+      "description": "Rows of green crops in agricultural field at golden hour"
+    },
+    "satellite_earth_orbit": {
+      "url": "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "category": "satellite_gallery_modal",
+      "description": "View of Earth and satellite in orbit monitoring planetary surface"
+    },
+    "indian_farmer_portrait": {
+      "url": "https://images.unsplash.com/photo-1615829254885-d4bfd5ce700e?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "category": "farmer_portal_welcome",
+      "description": "Indian farmer standing proudly on green field under daytime sky"
+    },
+    "satellite_night_sensors": {
+      "url": "https://images.unsplash.com/photo-1451187580459-43490279c0fa?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "category": "sar_and_ai_diagnostics",
+      "description": "High tech planetary earth data connectivity and radar"
+    }
+  },
+  "instructions_to_main_agent": [
+    "1. Landing Page Rule: MUST have heading 'Choose Your Portal' and EXACTLY four portal cards in a centered symmetric 2x2 grid (row 1: 🛡️ Insurance Portal, 🏦 Bank Portal; row 2: ⚖️ Government Portal, 👨‍🌾 Farmer Portal). Cards MUST show only emoji + name, NO descriptions.",
+    "2. Separate Login Pages: Each of the 4 portals opens its own dedicated login screen with unique ID requirements (Institution ID, Employee ID, Department ID, Farmer ID/Mobile, Password/OTP, language selector), yet shares consistent CropShield header branding and a 'Back to Portal Selection' button.",
+    "3. Dashboard Shell: Implement fixed 260px left sidebar and fixed top header (64px). Main content scrolls independently. Include active route highlighting, role badge, user profile, notifications bell with count, and logout button.",
+    "4. Farmer Portal Simplicity: Farmer portal UI must be ultra-simple, high-contrast, with large touch targets, big icons, and a persistent language switcher supporting English, हिन्दी (Hindi), and मराठी (Marathi) with full translation of key stats.",
+    "5. Maps Implementation: Use Leaflet (via CDN or react-leaflet/leaflet library) centered on Nashik, Maharashtra. Provide Satellite and Street toggles, color-coded farm polygons, and popup details.",
+    "6. AI Satellite Inspection: Build side-by-side gallery with before/after flood or hailstorm NDVI assessment and automated claim estimation.",
+    "7. Notification Center: Add simulated SMS modal and Voice Call simulation with interactive audio player waveform simulation for emergency crop loss alerts.",
+    "8. Testing Attributes: Every button, input, card, and tab MUST have data-testid attributes (e.g. data-testid='portal-card-insurance', data-testid='login-submit-button', data-testid='language-select-hi')."
+  ],
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": {
+    "anti_ai_slop": "Do not center align the entire app container. Do not use generic 50% purple-to-pink gradients. Use earthy deep forest green #133E2B, crisp off-white #F4F6F5, and agricultural accents.",
+    "spacing": "Use p-6 to p-8 inside cards with borders. Generous vertical breathing room (py-12 to py-20 for landing sections).",
+    "transparency_rule": "NEVER use transparent backgrounds on headers, dropdowns, or modals. Use bg-white/95 with backdrop-blur-md and explicit border.",
+    "hover_contrast": "Ensure hover state explicitly sets text color and background color with at least 4.5:1 contrast."
+  }
+}

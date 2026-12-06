@@ -1,0 +1,26 @@
+import { createContext, useContext, useState } from "react";
+import { api } from "@/lib/api";
+
+const AuthCtx = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("cs_user") || "null"); } catch { return null; }
+  });
+  const login = async (payload) => {
+    const { data } = await api.post("/auth/login", payload);
+    localStorage.setItem("cs_token", data.token);
+    localStorage.setItem("cs_user", JSON.stringify(data.user));
+    setUser(data.user);
+    return data.user;
+  };
+  const logout = async () => {
+    try { await api.post("/auth/logout"); } catch { /* session may already be expired */ }
+    localStorage.removeItem("cs_token");
+    localStorage.removeItem("cs_user");
+    setUser(null);
+  };
+  return <AuthCtx.Provider value={{ user, login, logout }}>{children}</AuthCtx.Provider>;
+}
+
+export const useAuth = () => useContext(AuthCtx);
