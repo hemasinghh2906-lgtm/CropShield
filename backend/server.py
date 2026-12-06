@@ -21,6 +21,7 @@ import routes_gee
 import routes_pilot
 import routes_helpline
 import routes_profile
+import routes_membership
 
 app = FastAPI(title="CropShield API", description="Agricultural insurance, lending and satellite monitoring platform", version="1.0",
               docs_url="/api/docs", redoc_url="/api/redoc", openapi_url="/api/openapi.json")
@@ -70,7 +71,7 @@ async def _find_login_user(portal, institution_code=None, employee_id=None, iden
 
 
 def _public_user(u, inst=None):
-    out = {k: u.get(k) for k in ("id", "name", "role", "employee_id", "designation", "farmer_id", "institution_id", "user_code", "membership_status", "status")}
+    out = {k: u.get(k) for k in ("id", "name", "role", "employee_id", "designation", "farmer_id", "institution_id", "user_code", "membership_status", "status", "is_institution_head")}
     out["institution"] = {"code": inst["code"], "name": inst["name"]} if inst else None
     return out
 
@@ -265,5 +266,6 @@ app.include_router(routes_gee.router)
 app.include_router(routes_pilot.router)
 app.include_router(routes_helpline.router)
 app.include_router(routes_profile.router)
+app.include_router(routes_membership.router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
                    allow_methods=["*"], allow_headers=["*"])

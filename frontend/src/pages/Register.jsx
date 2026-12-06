@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, UserPlus } from "lucide-react";
@@ -9,10 +9,10 @@ import { HelplineDialog } from "@/components/HelplineSave";
 
 const TYPES = [
   ["farmer", "Farmer", "Instant access"],
-  ["insurance", "Insurance Company", "Institution verified by admin"],
-  ["bank", "Bank", "Institution verified by admin"],
-  ["government", "Government Officer", "Institution verified by admin"],
-  ["field_officer", "Field Officer", "Institution verified by admin"],
+  ["insurance", "Insurance Company", "Verified by Institution Head"],
+  ["bank", "Bank", "Verified by Institution Head"],
+  ["government", "Government Officer", "Verified by Institution Head"],
+  ["field_officer", "Field Officer", "Verified by Institution Head"],
 ];
 const HOME = { farmer: "farmer", insurance: "insurance", bank: "bank", government: "government", field_officer: "insurance" };
 
@@ -31,7 +31,9 @@ export default function Register() {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const pre = sp.get("portal");
-  const [f, setF] = useState({ full_name: "", email: "", mobile: "", password: "", confirm_password: "", account_type: TYPES.some((t) => t[0] === pre) ? pre : "farmer", organization: "" });
+  const [f, setF] = useState({ full_name: "", email: "", mobile: "", password: "", confirm_password: "", account_type: TYPES.some((t) => t[0] === pre) ? pre : "farmer", institution_code: "" });
+  const [insts, setInsts] = useState([]);
+  useEffect(() => { if (f.account_type !== "farmer") api.get("/institutions/public", { params: { type: f.account_type } }).then((r) => setInsts(r.data)).catch(() => setInsts([])); }, [f.account_type]);
   const [show, setShow] = useState({ password: false, confirm_password: false });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,7 +45,7 @@ export default function Register() {
   const submit = async (e) => {
     e.preventDefault();
     setErr("");
-    if (Object.entries(f).some(([k, v]) => (k !== "organization" || f.account_type !== "farmer") && !v.trim())) return setErr("Please fill in all fields.");
+    if (Object.entries(f).some(([k, v]) => (k !== "institution_code" || f.account_type !== "farmer") && !v.trim())) return setErr("Please fill in all fields.");
     if (f.password !== f.confirm_password) return setErr("Passwords do not match.");
     setBusy(true);
     try {
@@ -72,7 +74,7 @@ export default function Register() {
                 <div className="flex justify-between gap-3"><dt className="text-[#5C6B62]">User ID</dt><dd className="font-mono-data font-semibold" data-testid="generated-user-id">{done.user_code}</dd></div>
                 {done.farmer_id && <div className="flex justify-between gap-3"><dt className="text-[#5C6B62]">Farmer ID</dt><dd className="font-mono-data font-semibold" data-testid="generated-farmer-id">{done.farmer_id}</dd></div>}
                 {done.employee_id && <div className="flex justify-between gap-3"><dt className="text-[#5C6B62]">Employee ID</dt><dd className="font-mono-data font-semibold" data-testid="generated-employee-id">{done.employee_id}</dd></div>}
-                {done.institution && <div className="flex justify-between gap-3"><dt className="text-[#5C6B62]">Institution ID</dt><dd className="text-right font-mono-data font-semibold" data-testid="generated-institution-id">{done.institution.code}<span className="block font-sans text-xs font-normal text-[#5C6B62]">{done.institution.name} · {done.institution.verified ? "verified" : "awaiting verification"}</span></dd></div>}
+                {done.institution && <div className="flex justify-between gap-3"><dt className="text-[#5C6B62]">Institution ID</dt><dd className="text-right font-mono-data font-semibold" data-testid="generated-institution-id">{done.institution.code}<span className="block font-sans text-xs font-normal text-[#5C6B62]">{done.institution.name} · request sent to Institution Head</span></dd></div>}
               </dl>
               <Link to={`/login/${portal}`} data-testid="register-success-login-link" className="inline-block rounded-xl bg-[#133E2B] px-6 py-3 text-sm font-semibold text-white hover:brightness-110">Go to Login</Link>
             </div>
@@ -92,7 +94,7 @@ export default function Register() {
                   ))}
                 </div>
               </Field>
-              {f.account_type !== "farmer" && <Field label="Institution / Organisation name"><input data-testid="register-organization-input" className={inputCls} value={f.organization} onChange={set("organization")} placeholder="e.g. your company, bank or department" /></Field>}
+              {f.account_type !== "farmer" && <Field label="Your institution"><select data-testid="register-institution-select" className={inputCls} value={f.institution_code} onChange={set("institution_code")}><option value="">Select your institution…</option>{insts.map((i) => <option key={i.code} value={i.code}>{i.name} ({i.code})</option>)}</select></Field>}
               <Field label="Full Name"><input data-testid="register-name-input" className={inputCls} value={f.full_name} onChange={set("full_name")} autoComplete="name" /></Field>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Email Address"><input data-testid="register-email-input" type="email" className={inputCls} value={f.email} onChange={set("email")} autoComplete="email" /></Field>

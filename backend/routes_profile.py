@@ -40,7 +40,7 @@ async def get_profile(user=Depends(get_user)):
     out = {"user_code": u["user_code"], "name": u.get("name"), "email": u.get("email"), "mobile": u.get("mobile"), "role": u["role"], "designation": u.get("designation"),
            "account_type": u.get("account_type"), "status": u.get("status", "active"), "membership_status": u.get("membership_status") or ("verified" if inst else "not_applicable"),
            "registered_at": u.get("created_at"), "photo": u.get("photo"), "employee_id": u.get("employee_id"), "farmer_id": u.get("farmer_id"),
-           "department": u.get("department"), "branch": u.get("branch"),
+           "department": u.get("department"), "branch": u.get("branch"), "is_institution_head": bool(u.get("is_institution_head")),
            "institution": {"id": inst["id"], "code": inst["code"], "name": inst["name"], "type": inst["type"], "verified": inst.get("verified", True)} if inst else None,
            "requested_institution": {"code": pend["code"], "name": pend["name"], "type": pend["type"]} if pend else None}
     if u["role"] == "farmer" and u.get("farmer_id"):

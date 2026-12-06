@@ -8,6 +8,7 @@ import Register from "@/pages/Register";
 import PilotFarmers from "@/pages/PilotFarmers";
 import AdminPage from "@/pages/AdminPage";
 import ProfilePage from "@/pages/ProfilePage";
+import MembershipPage from "@/pages/MembershipPage";
 import Shell from "@/components/Shell";
 import NotifyCenter from "@/components/NotifyCenter";
 import { PageHeader } from "@/components/kit";
@@ -66,6 +67,7 @@ export default function App() {
               <Route path="alerts" element={<Alerts />} />
               <Route path="claims" element={<Claims />} />
               <Route path="pilot" element={<PilotFarmers />} />
+              <Route path="membership" element={<MembershipPage />} />
               <Route path="notifications" element={<Notif role="insurance" alertsUrl="/insurance/alerts" />} />
             </Route>
             <Route path="/bank" element={<Guard role="bank" />}>
@@ -73,6 +75,7 @@ export default function App() {
               <Route path="loans" element={<BankLoans />} />
               <Route path="verification" element={<BankVerification />} />
               <Route path="active" element={<BankActive />} />
+              <Route path="membership" element={<MembershipPage />} />
               <Route path="notifications" element={<Notif role="bank" />} />
             </Route>
             <Route path="/gov" element={<Guard role="government" />}>
@@ -80,6 +83,7 @@ export default function App() {
               <Route path="registration" element={<GovRegistration />} />
               <Route path="land" element={<GovLand />} />
               <Route path="village" element={<GovVillage />} />
+              <Route path="membership" element={<MembershipPage />} />
               <Route path="pilot" element={<PilotFarmers />} />
               <Route path="notifications" element={<GovNotifications />} />
             </Route>

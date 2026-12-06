@@ -27,7 +27,7 @@ function SideNav({ role, onNavigate }) {
           </div>
         </div>
         <nav className="space-y-1 p-3" data-testid="sidebar-nav">
-          {p.nav.map((n) => (
+          {p.nav.filter((n) => !n.headOnly || user?.is_institution_head).map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end} onClick={onNavigate} data-testid={`nav-${n.to.split("/").pop() || "overview"}`}
               className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${isActive ? "bg-[#4E8D68]/25 text-white shadow-[inset_3px_0_0_#F9A825]" : "text-emerald-50/80 hover:bg-white/5 hover:text-white"}`}>
               <n.icon className="h-[18px] w-[18px] shrink-0" /> <span className={role === "farmer" ? "text-base" : ""}>{label(n.label)}</span>
