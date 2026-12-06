@@ -5,6 +5,7 @@ import { ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, UserPlus } from "lucide-
 import { api, errMsg } from "@/lib/api";
 import { Wordmark } from "@/components/Logo";
 import { Field, inputCls } from "@/components/kit";
+import { HelplineDialog } from "@/components/HelplineSave";
 
 const TYPES = [
   ["farmer", "Farmer", "Instant access"],
@@ -35,6 +36,7 @@ export default function Register() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const portal = HOME[f.account_type];
 
@@ -47,13 +49,14 @@ export default function Register() {
     try {
       const { data } = await api.post("/auth/register", f);
       setDone(data);
-      if (data.status === "active") setTimeout(() => nav(`/login/${portal}`), 2500);
+      if (["farmer", "insurance", "field_officer"].includes(f.account_type)) setHelpOpen(true);
     } catch (ex) { setErr(errMsg(ex)); }
     setBusy(false);
   };
 
   return (
     <div className="min-h-screen bg-[#F4F6F5] px-4 py-8" data-testid="register-page">
+      <HelplineDialog open={helpOpen} onClose={() => setHelpOpen(false)} type={f.account_type === "farmer" ? "farmer" : "insurance"} welcome />
       <div className="mx-auto max-w-xl">
         <div className="mb-6 flex items-center justify-between">
           <Link to={`/login/${portal}`} data-testid="register-back-to-login-top" className="inline-flex items-center gap-2 rounded-full border border-[#E2E8E5] bg-white px-4 py-2 text-sm font-semibold text-[#133E2B] hover:bg-[#EAF4EE]"><ArrowLeft className="h-4 w-4" /> Back to Login</Link>

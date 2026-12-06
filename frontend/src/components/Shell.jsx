@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Bell, LogOut, Menu, Search, X } from "lucide-react";
+import { Bell, Headset, LogOut, Menu, Search, X } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { PORTALS } from "@/lib/portals";
 import { Logo } from "@/components/Logo";
 import { useLang } from "@/lib/i18n";
 import { OnlineBadge } from "@/components/SyncPanel";
+import { HelplineDialog } from "@/components/HelplineSave";
 
 function SideNav({ role, onNavigate }) {
   const { user, logout } = useAuth();
   const nav = useNavigate();
   const { t } = useLang();
+  const [help, setHelp] = useState(false);
   const p = PORTALS[role];
   const label = (l) => (role === "farmer" ? t(l) : l);
   return (
@@ -41,6 +43,12 @@ function SideNav({ role, onNavigate }) {
             <div className="truncate text-xs text-emerald-200/80">{user?.employee_id || user?.farmer_id} · {user?.institution?.code || t("farmer")}</div>
           </div>
         </div>
+        {(role === "farmer" || role === "insurance") && (
+          <button data-testid="save-helpline-button" onClick={() => setHelp(true)} className="mb-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#4E8D68]/30 px-3 py-2 text-sm font-semibold text-emerald-50 transition-colors hover:bg-[#4E8D68]/50">
+            <Headset className="h-4 w-4" /> Save Helpline Contact
+          </button>
+        )}
+        <HelplineDialog open={help} onClose={() => setHelp(false)} type={role === "farmer" ? "farmer" : "insurance"} />
         <button data-testid="logout-button" onClick={async () => { await logout(); nav("/"); }}
           className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 px-3 py-2 text-sm font-semibold text-emerald-50 transition-colors hover:bg-white/10">
           <LogOut className="h-4 w-4" /> {role === "farmer" ? t("logout") : "Logout"}
